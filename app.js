@@ -111,16 +111,16 @@ function solWindow(t0,t1,lat,lon){
   const dawn=sunE.some(e=>e.n==='Sunrise'&&overlap(t0,t1,e.t-H,e.t+H)>0),dusk=sunE.some(e=>e.n==='Sunset'&&overlap(t0,t1,e.t-H,e.t+H)>0);
   return{phaseName:s.phaseName,illum:s.illum,phase:s.phase,majMin,minMin,period:majMin?'Major':minMin?'Minor':'None',
     light:dawn&&dusk?'Dawn and dusk':dawn?'Dawn':dusk?'Dusk':(sunAlt(mid,lat,lon)>0?'Day':'Night'),events:evs.filter(e=>e.k!=='sun'||Math.abs(e.t-mid)<14*H)}}
+function tideSummary(ex,src,t0,t1){const mid=(t0+t1)/2,m=tideAt(ex,mid),a=tideAt(ex,t0),b=tideAt(ex,t1);if(!m)return null;
+  const turns=ex.filter(e=>e.t>=t0&&e.t<=t1);
+  return{src,stage:m.stage,state:m.state,h:m.h,range:m.range,start:a&&{h:a.h,state:a.state,stage:a.stage},end:b&&{h:b.h,state:b.state,stage:b.stage},
+    turns:turns.map(e=>({t:e.t,k:e.k,h:e.h})),movement:turns.length?'Turned during trip':m.state,
+    ex:ex.filter(e=>e.t>t0-14*H&&e.t<t1+14*H).map(e=>({t:e.t,k:e.k,h:e.h}))}}
 async function conditions(t0,t1,lat,lon){
   const out={sol:solWindow(t0,t1,lat,lon),fetchedAt:Date.now(),errors:[]};
   const[w,td]=await Promise.allSettled([weather(t0,t1,lat,lon),tideExtremes(t0,t1,lat,lon)]);
   if(w.status==='fulfilled')Object.assign(out,w.value);else out.errors.push('pressure: '+w.reason.message);
-  if(td.status==='fulfilled'){const{ex,src}=td.value,mid=(t0+t1)/2,m=tideAt(ex,mid),a=tideAt(ex,t0),b=tideAt(ex,t1);
-    if(m){const turns=ex.filter(e=>e.t>=t0&&e.t<=t1);
-      out.tide={src,stage:m.stage,state:m.state,h:m.h,range:m.range,start:a&&{h:a.h,state:a.state,stage:a.stage},end:b&&{h:b.h,state:b.state,stage:b.stage},
-        turns:turns.map(e=>({t:e.t,k:e.k,h:e.h})),movement:turns.length?'Turned during trip':m.state,
-        ex:ex.filter(e=>e.t>t0-14*H&&e.t<t1+14*H).map(e=>({t:e.t,k:e.k,h:e.h}))}}
-    else out.errors.push('tide: no data for this time')}
+  if(td.status==='fulfilled'){out.tide=tideSummary(td.value.ex,td.value.src,t0,t1);if(!out.tide)out.errors.push('tide: no data for this time')}
   else out.errors.push('tide: '+td.reason.message);
   return out}
 
@@ -194,17 +194,46 @@ $('#spotList').onclick=e=>{const id=e.target.dataset.del;if(!id)return;if(e.targ
 
 /* ---------- conditions now ---------- */
 async function refreshNow(){
-  const t=Date.now(),sol=solunar(t,pin.lat,pin.lon);
-  const[w,td]=await Promise.allSettled([weather(t,t,pin.lat,pin.lon),tideExtremes(t-13*H,t+13*H,pin.lat,pin.lon)]);
+  const t=Date.now(),t1=t+3*H,sol=solunar(t,pin.lat,pin.lon);
+  const[w,td]=await Promise.allSettled([weather(t,t1,pin.lat,pin.lon),tideExtremes(t-13*H,t+13*H,pin.lat,pin.lon)]);
   nowCond={t,sol,w:w.value,td:td.value};
   const m=td.value&&tideAt(td.value.ex,t);
   if(m){$('#nTide').textContent=m.state;$('#nTide2').textContent=`${m.next.k} ${fT(m.next.t)} · ${td.value.src.replace(' (estimate)','')}`}else{$('#nTide').textContent='—';$('#nTide2').textContent='Tide data unavailable'}
   drawNow();
   $('#nMoon').textContent=sol.phaseName.replace(' moon','');$('#nMoon2').textContent=sol.illum+'% lit';
-  if(w.value){const p=w.value.pres;$('#nPres').textContent=p.trend;$('#nPres2').textContent=`${p.now} hPa · ${sgn(p.d48)} in 48 h`}else{$('#nPres').textContent='—';$('#nPres2').textContent='No data'}
+  if(w.value){const p=w.value.pres,x=w.value.wx;$('#nPres').textContent=p.trend;$('#nPres2').textContent=`${p.now} hPa · ${sgn(p.d48)} in 48 h`;
+    $('#nWind').innerHTML=`<svg viewBox="-10 -10 20 20" width="26" height="26" style="vertical-align:-3px;margin-right:4px" aria-hidden="true"><path d="M0 -8 L5 6 L0 3 L-5 6Z" fill="var(--acc)" transform="rotate(${(x.dir+180)%360})"/></svg>${compass(x.dir)} ${x.wind}`;
+    $('#nWind2').textContent=`km/h from the ${compass(x.dir)}, average for the next 3 h, up to ${x.gust}`}
+  else{$('#nPres').textContent='—';$('#nPres2').textContent='No data';$('#nWind').textContent='—';$('#nWind2').textContent='No data'}
   const nx=sol.events.filter(e=>e.k!=='sun'&&e.t>t).slice(0,3).map(e=>`${e.k==='major'?'Major':'Minor'} ${fT(e.t)}`);
-  const errs=[w.status==='rejected'&&'pressure',td.status==='rejected'&&'tide'].filter(Boolean);
-  $('#nSol').textContent=(sol.period!=='None'?`In a ${sol.period.toLowerCase()} solunar period now. `:'')+'Next solunar: '+nx.join(' · ')+(errs.length?`. Could not fetch ${errs.join(' or ')} (offline?).`:'')}
+  const errs=[w.status==='rejected'&&'weather',td.status==='rejected'&&'tide'].filter(Boolean);
+  $('#nSol').textContent=(sol.period!=='None'?`In a ${sol.period.toLowerCase()} solunar period now. `:'')+'Next solunar: '+nx.join(' · ')+(errs.length?`. Could not fetch ${errs.join(' or ')} (offline?).`:'');
+  const ahead={sol:solWindow(t,t1,pin.lat,pin.lon),pres:w.value?.pres,wx:w.value?.wx,tide:td.value&&tideSummary(td.value.ex,td.value.src,t,t1)};
+  suggest(ahead)}
+
+/* ---------- spot suggestion: which saved spots fished best in conditions like the next 3 hours ---------- */
+const windBand=w=>w<10?0:w<20?1:2;
+const angDiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+function similarity(a,b){const why=[];let s=0;
+  if(a.tide&&b.tide){if(a.tide.movement===b.tide.movement){s+=2;why.push(a.tide.movement==='Turned during trip'?'tide turning':a.tide.state.toLowerCase()+' tide')}if(a.tide.stage===b.tide.stage)s+=1}
+  if(a.pres&&b.pres&&a.pres.trend===b.pres.trend){s+=2;why.push('pressure '+a.pres.trend.toLowerCase())}
+  if(a.wx&&b.wx){const d=angDiff(a.wx.dir,b.wx.dir);if(a.wx.wind<5||b.wx.wind<5||d<=45){s+=2;why.push(compass(a.wx.dir)+' wind')}else if(d<=90)s+=1;if(windBand(a.wx.wind)===windBand(b.wx.wind))s+=1}
+  if(a.sol&&b.sol){if(a.sol.period===b.sol.period)s+=1;if(a.sol.light===b.sol.light)s+=1;const p=Math.abs(PHASES.indexOf(a.sol.phaseName)-PHASES.indexOf(b.sol.phaseName));if(Math.min(p,8-p)<=1)s+=1}
+  return{w:(s/11)**2,why}}
+let lastAhead=null;
+async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box=$('#suggest');if(!ahead)return;
+  const trips=(await all()).filter(c=>c.cond&&c.spot&&spots.some(s=>s.name===c.spot));
+  if(trips.length<3||!spots.length){box.innerHTML='<p class="note">Once you have logged a few trips at your saved spots, this suggests the spot that fished best in conditions like right now.</p>';return}
+  const rate=c=>total(c)/((c.t1-c.t0)/H*(c.anglers||1));
+  const mean=trips.reduce((a,c)=>a+rate(c),0)/trips.length,k=0.6;
+  const rows=spots.map(sp=>{const ts=trips.filter(c=>c.spot===sp.name).map(c=>({c,...similarity(ahead,c.cond)}));
+    const W=ts.reduce((a,x)=>a+x.w,0),score=(ts.reduce((a,x)=>a+x.w*rate(x.c),0)+k*mean)/(W+k);
+    const best=ts.sort((p,q)=>q.w-p.w)[0];return{sp,score,n:ts.filter(x=>x.w>=0.25).length,all:ts.length,best}}).filter(r=>r.all).sort((p,q)=>q.score-p.score).slice(0,3);
+  box.innerHTML=rows.map((r,i)=>`<div class="sug${i?'':' top'}"><div><strong>${esc(r.sp.name)}</strong><div>About ${r.score.toFixed(1)} fish per person per hour</div>
+    <div class="note">${r.n?`${r.n} of ${r.all} trips here were in similar conditions${r.best?.why.length?' ('+esc(r.best.why.slice(0,3).join(', '))+')':''}.`:`${r.all} trip${r.all>1?'s':''} here, none in conditions like these yet.`}</div></div>
+    <button type="button" class="sm" data-use="${esc(r.sp.id)}">${pin.spotId===r.sp.id&&pin.src==='spot'?'Selected':'Fish here'}</button></div>`).join('')+
+    '<p class="note">Ranked on your logged trips, matched on tide, pressure trend, wind, solunar period, light and moon for the next 3 hours. Or choose any spot under Where, below.</p>'}
+$('#suggest').addEventListener('click',e=>{const id=e.target.dataset.use;if(!id)return;const s=spotById(id);if(s){setPin({lat:s.lat,lon:s.lon,src:'spot',spotId:s.id},true);suggest()}});
 function drawNow(){if(!nowCond)return;const t=nowCond.t;tideChart($('#tideSvg'),nowCond.td?.ex,t-12*H,t+12*H,{now:t,sol:nowCond.sol.events});sparkChart($('#presSvg'),nowCond.w?.pres.series)}
 
 /* ---------- trip form: date, time window, fish sliders ---------- */
@@ -252,7 +281,7 @@ async function save(){
   ls.set('lastDur',Math.round((t1-t0)/Q));
   msg.textContent='Saved. Adding tide, moon and pressure…';await putLocal(c);await fill(c);
   msg.textContent=c.status==='ok'?`Saved ${fD(t0)}: ${countTxt(c).toLowerCase()} in ${fDur(t1-t0)}. ${c.cond.tide.movement==='Turned during trip'?'Tide turned':c.cond.tide.state+' tide'}, ${c.cond.sol.phaseName.toLowerCase()}, pressure ${c.cond.pres.trend.toLowerCase()}.`:'Saved. Some conditions could not be fetched (no signal?). They will be added next time the app is online.';
-  editing=null;$('#form .pri').textContent='Save trip';$('#notes').value='';document.querySelectorAll('.fish input[data-sp]').forEach(i=>{i.value=0;i.nextElementSibling.textContent=0});snapShow();render()}
+  editing=null;suggest();$('#form .pri').textContent='Save trip';$('#notes').value='';document.querySelectorAll('.fish input[data-sp]').forEach(i=>{i.value=0;i.nextElementSibling.textContent=0});snapShow();render()}
 async function fill(c){try{c.cond=await conditions(c.t0,c.t1,c.lat,c.lon);c.status=c.cond.errors.length?'partial':'ok'}catch{c.status='pending'}await putLocal(c)}
 async function retryPending(){if(!navigator.onLine)return;const p=(await all()).filter(c=>c.status!=='ok');for(const c of p)await fill(c);if(p.length)render()}
 
