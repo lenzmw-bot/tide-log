@@ -221,7 +221,7 @@ function similarity(a,b){const why=[];let s=0;
   if(a.sol&&b.sol){if(a.sol.period===b.sol.period)s+=1;if(a.sol.light===b.sol.light)s+=1;const p=Math.abs(PHASES.indexOf(a.sol.phaseName)-PHASES.indexOf(b.sol.phaseName));if(Math.min(p,8-p)<=1)s+=1}
   return{w:(s/11)**2,why}}
 let lastAhead=null;
-async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box=$('#suggest');if(!ahead)return;
+async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box=$('#suggest');if(!ahead||!box)return;
   const trips=(await all()).filter(c=>c.cond&&c.spot&&spots.some(s=>s.name===c.spot));
   if(trips.length<3||!spots.length){box.innerHTML='<p class="note">Once you have logged a few trips at your saved spots, this suggests the spot that fished best in conditions like right now.</p>';return}
   const rate=c=>total(c)/((c.t1-c.t0)/H*(c.anglers||1));
@@ -233,7 +233,7 @@ async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box
     <div class="note">${r.n?`${r.n} of ${r.all} trips here were in similar conditions${r.best?.why.length?' ('+esc(r.best.why.slice(0,3).join(', '))+')':''}.`:`${r.all} trip${r.all>1?'s':''} here, none in conditions like these yet.`}</div></div>
     <button type="button" class="sm" data-use="${esc(r.sp.id)}">${pin.spotId===r.sp.id&&pin.src==='spot'?'Selected':'Fish here'}</button></div>`).join('')+
     '<p class="note">Ranked on your logged trips, matched on tide, pressure trend, wind, solunar period, light and moon for the next 3 hours. Or choose any spot under Where, below.</p>'}
-$('#suggest').addEventListener('click',e=>{const id=e.target.dataset.use;if(!id)return;const s=spotById(id);if(s){setPin({lat:s.lat,lon:s.lon,src:'spot',spotId:s.id},true);suggest()}});
+$('#suggest')?.addEventListener('click',e=>{const id=e.target.dataset.use;if(!id)return;const s=spotById(id);if(s){setPin({lat:s.lat,lon:s.lon,src:'spot',spotId:s.id},true);suggest()}});
 function drawNow(){if(!nowCond)return;const t=nowCond.t;tideChart($('#tideSvg'),nowCond.td?.ex,t-12*H,t+12*H,{now:t,sol:nowCond.sol.events});sparkChart($('#presSvg'),nowCond.w?.pres.series)}
 
 /* ---------- trip form: date, time window, fish sliders ---------- */
