@@ -1,4 +1,4 @@
-/* Tide Log: fishing trip diary. Local-first; trips live on this phone (IndexedDB). */
+/* Fishing Journal: fishing trip diary. Local-first; trips live on this phone (IndexedDB). */
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -383,16 +383,16 @@ $('#fSp').onchange=render;$('#fSpot').onchange=render;
 
 /* ---------- backup ---------- */
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
-$('#expJson').onclick=async()=>{const cs=await all();download(`tide-log-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:2,spots,trips:cs}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips.`};
+$('#expJson').onclick=async()=>{const cs=await all();download(`fishing-journal-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:2,spots,trips:cs}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips.`};
 $('#expCsv').onclick=async()=>{const cs=(await all()).sort((a,b)=>a.t0-b.t0),sps=[...new Set([...MAIN_FISH,...cs.flatMap(c=>Object.keys(c.counts||{}))])];
   const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'snapper_min_cm','snapper_max_cm','fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_24h','pressure_3h','pressure_trend','rain_24h_mm','rain_48h_mm','rain_trip_mm','wind_kmh','wind_dir','air_c','notes'];
   const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;
   const rows=cs.map(c=>{const x=c.cond||{},h=(c.t1-c.t0)/H;return[c.date,new Date(c.t0).toTimeString().slice(0,5),new Date(c.t1).toTimeString().slice(0,5),h.toFixed(2),c.spot,c.lat,c.lon,...sps.map(s=>c.counts?.[s]||0),c.snapSize?.[0],c.snapSize?.[1],c.anglers||1,c.method||'',total(c),(total(c)/h/(c.anglers||1)).toFixed(2),x.tide?.movement,x.tide?.stage,x.tide?.start?.h,x.tide?.end?.h,x.tide?.src,x.sol?.period,x.sol?.majMin,x.sol?.minMin,x.sol?.phaseName,x.sol?.illum,x.sol?.light,x.pres?.now,x.pres?.d48,x.pres?.d24,x.pres?.d3,x.pres?.trend,x.rain?.r24,x.rain?.r48,x.rain?.trip,x.wx?.wind,x.wx?compass(x.wx.dir):'',x.wx?.temp,c.notes].map(q).join(',')});
-  download('tide-log-trips.csv',[cols.join(','),...rows].join('\n'),'text/csv')};
+  download('fishing-journal-trips.csv',[cols.join(','),...rows].join('\n'),'text/csv')};
 $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
   for(const s of j.spots||[])if(!spots.some(x=>x.id===s.id))spots.push(s);saveSpots();
   for(const c of j.trips||[]){if(c.id&&c.t0&&c.t1){await putLocal(c);n++}}
-  $('#bkMsg').textContent=`Imported ${n} trips.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Tide Log backup.'}};
+  $('#bkMsg').textContent=`Imported ${n} trips.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Fishing Journal backup.'}};
 
 /* ---------- wiring ---------- */
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}});
