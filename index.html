@@ -101,8 +101,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div class="grid">
       <div><div class="lab">Tide</div><div class="big" id="nTide">…</div><div class="note" id="nTide2"></div></div>
       <div><div class="lab">Moon</div><div class="big" id="nMoon">…</div><div class="note" id="nMoon2"></div></div>
-      <div><div class="lab">Pressure 48 h</div><div class="big" id="nPres">…</div><div class="note" id="nPres2"></div></div>
+      <div><div class="lab">Barometric pressure</div><div class="big" id="nPres">…</div><div class="note" id="nPres2"></div></div>
       <div><div class="lab">Wind</div><div class="big" id="nWind">…</div><div class="note" id="nWind2"></div></div>
+      <div><div class="lab">Rain</div><div class="big" id="nRain">…</div><div class="note" id="nRain2"></div></div>
     </div>
     <div class="fig spark"><svg id="presSvg" aria-label="Pressure over the last 48 hours"></svg></div>
     <div class="status" id="nSol">Working out solunar times…</div>
@@ -166,7 +167,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div class="row"><button class="sm" id="expJson">Export backup</button><button class="sm" id="expCsv">Export spreadsheet (CSV)</button><label class="sm" style="margin:0"><span class="chip">Import backup</span><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
     <p class="note" id="bkMsg"></p>
     <h3>Where the numbers come from</h3>
-    <p class="note">Tides: LINZ official predictions, Marsden Point by default (other Northland standard ports only when the pin is far from Marsden Point). Between high and low the height is estimated with a smooth curve. Where no LINZ table is loaded, the Open-Meteo marine model is used instead and marked as a model. Pressure, wind and air temperature: Open-Meteo. Moon, solunar and sun times: calculated on the phone. Solunar majors are moon overhead or underfoot ±1 h; minors are moonrise or moonset ±30 min. Tide data © LINZ, CC-BY 4.0. Weather data © Open-Meteo, CC-BY 4.0. Map © OpenStreetMap contributors.</p>
+    <p class="note">Tides: LINZ official predictions, Marsden Point by default (other Northland standard ports only when the pin is far from Marsden Point). Between high and low the height is estimated with a smooth curve. Where no LINZ table is loaded, the Open-Meteo marine model is used instead and marked as a model. Barometric pressure, rain, wind and air temperature: Open-Meteo weather models (rain is modelled, not a rain gauge). Moon, solunar and sun times: calculated on the phone. Solunar majors are moon overhead or underfoot ±1 h; minors are moonrise or moonset ±30 min. Tide data © LINZ, CC-BY 4.0. Weather data © Open-Meteo, CC-BY 4.0. Map © OpenStreetMap contributors.</p>
     <p class="note" id="tideFiles"></p>
   </div>
 </section>

@@ -90,14 +90,16 @@ function tideCurve(ex,a,b){const c=[];for(let x=a;x<=b;x+=15*MIN){const p=[...ex
 /* ---------- weather: 48 h pressure trend to the start of the trip, wind over the trip ---------- */
 function interp(ts,vs,t){for(let i=1;i<ts.length;i++)if(ts[i]>=t){if(vs[i-1]==null||vs[i]==null)return vs[i]??vs[i-1];return vs[i-1]+(vs[i]-vs[i-1])*(t-ts[i-1])/(ts[i]-ts[i-1])}return null}
 async function weather(t0,t1,lat,lon){
-  const q=`latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,temperature_2m,cloud_cover&timeformat=unixtime&timezone=GMT&start_date=${ymd(t0-50*H)}&end_date=${ymd(t1+2*H)}`;
+  const q=`latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,temperature_2m,cloud_cover,precipitation&timeformat=unixtime&timezone=GMT&start_date=${ymd(t0-50*H)}&end_date=${ymd(t1+2*H)}`;
   let j;try{j=await getJSON('https://api.open-meteo.com/v1/forecast?'+q)}catch{j=await getJSON('https://archive-api.open-meteo.com/v1/archive?'+q)}
   const ts=j.hourly.time.map(x=>x*1000),h=j.hourly,P=x=>interp(ts,h.pressure_msl,x);
   const p=P(t0),p48=P(t0-48*H),p24=P(t0-24*H),p3=P(t0-3*H);if(p==null||p48==null)throw new Error('no pressure data');
   const d48=p-p48,series=[];for(let k=48;k>=0;k--)series.push(+(P(t0-k*H)??NaN).toFixed(1));
+  const rainSum=(a,b)=>{let s=0,n=0;for(let i=0;i<ts.length;i++)if(ts[i]>a&&ts[i]<=b&&h.precipitation?.[i]!=null){s+=h.precipitation[i];n++}return n?+s.toFixed(1):null};
+  const rain={r24:rainSum(t0-24*H,t0),r48:rainSum(t0-48*H,t0),trip:rainSum(t0,t1)};
   const mid=(t0+t1)/2,ws=[];for(let x=t0;x<=t1;x+=30*MIN)ws.push(interp(ts,h.wind_speed_10m,x));
   const wind=Math.round(ws.reduce((s,v)=>s+(v||0),0)/ws.length);
-  return{pres:{now:+p.toFixed(1),d48:+d48.toFixed(1),d24:+(p-(p24??p)).toFixed(1),trend24:(p-(p24??p))>1.5?'Rising':(p-(p24??p))<-1.5?'Falling':'Steady',d3:+(p-p3).toFixed(1),d_trip:+((P(t1)??p)-p).toFixed(1),trend:d48>2?'Rising':d48<-2?'Falling':'Steady',series},
+  return{rain,pres:{now:+p.toFixed(1),d48:+d48.toFixed(1),d24:+(p-(p24??p)).toFixed(1),trend24:(p-(p24??p))>1.5?'Rising':(p-(p24??p))<-1.5?'Falling':'Steady',d3:+(p-p3).toFixed(1),d_trip:+((P(t1)??p)-p).toFixed(1),trend:d48>2?'Rising':d48<-2?'Falling':'Steady',series},
     wx:{wind,gust:Math.round(Math.max(...ws.filter(Number.isFinite))),dir:Math.round(interp(ts,h.wind_direction_10m,mid)),temp:+interp(ts,h.temperature_2m,mid).toFixed(1),cloud:Math.round(interp(ts,h.cloud_cover,mid))}}}
 
 /* ---------- conditions for a time window ---------- */
@@ -135,7 +137,7 @@ const countTxt=c=>{const e=Object.entries(c.counts||{}).filter(([,n])=>n>0);retu
 function chips(c){const x=c.cond||{},o=[];
   if(x.tide)o.push([x.tide.movement==='Turned during trip'?'Tide turned ('+x.tide.turns.map(e=>e.k.toLowerCase()).join(', ')+')':x.tide.state+' tide',0]);
   if(x.sol)o.push([x.sol.phaseName,0],[x.sol.period==='None'?'No solunar period':x.sol.period+' period',x.sol.period!=='None'],[x.sol.light,/Dawn|Dusk/.test(x.sol.light)]);
-  if(x.pres)o.push(['Pressure '+x.pres.trend.toLowerCase()+' '+sgn(x.pres.d48)+' hPa',0]);
+  if(x.pres)o.push(['Barometer '+x.pres.trend.toLowerCase()+' '+sgn(x.pres.d48)+' hPa',0]);
   if(x.wx)o.push([x.wx.wind+' km/h '+compass(x.wx.dir),0]);
   return'<div class="chips">'+o.map(([s,h])=>`<span class="chip${h?' hot':''}">${esc(s)}</span>`).join('')+'</div>'}
 
@@ -201,7 +203,7 @@ async function refreshNow(){
   if(m){$('#nTide').textContent=m.state;$('#nTide2').textContent=`${m.next.k} ${fT(m.next.t)} · ${td.value.src.replace(' (estimate)','')}`}else{$('#nTide').textContent='—';$('#nTide2').textContent='Tide data unavailable'}
   drawNow();
   $('#nMoon').textContent=sol.phaseName.replace(' moon','');$('#nMoon2').textContent=sol.illum+'% lit';
-  if(w.value){const p=w.value.pres,x=w.value.wx;$('#nPres').textContent=p.trend;$('#nPres2').textContent=`${p.now} hPa · ${sgn(p.d24)} in 24 h, ${sgn(p.d48)} in 48 h`;
+  if(w.value){const p=w.value.pres,x=w.value.wx;$('#nPres').textContent=p.trend;$('#nPres2').textContent=`${p.now} hPa · ${sgn(p.d24)} in 24 h, ${sgn(p.d48)} in 48 h`;const r=w.value.rain;$('#nRain').textContent=r&&r.r48!=null?`${r.r24} mm`:'—';$('#nRain2').textContent=r&&r.r48!=null?`in the last 24 h, ${r.r48} mm in 48 h`:'No data';
     $('#nWind').innerHTML=`<svg viewBox="-10 -10 20 20" width="26" height="26" style="vertical-align:-3px;margin-right:4px" aria-hidden="true"><path d="M0 -8 L5 6 L0 3 L-5 6Z" fill="var(--acc)" transform="rotate(${(x.dir+180)%360})"/></svg>${compass(x.dir)} ${x.wind}`;
     $('#nWind2').textContent=`km/h from the ${compass(x.dir)}, average for the next 3 h, up to ${x.gust}`}
   else{$('#nPres').textContent='—';$('#nPres2').textContent='No data';$('#nWind').textContent='—';$('#nWind2').textContent='No data'}
@@ -297,7 +299,8 @@ async function render(){
       <div class="note">${c.anglers||1} fishing · ${esc(c.method||'')}${c.spot?' · '+esc(c.spot):''}${c.status!=='ok'?' · conditions pending':''}</div>${chips(c)}</div>
     <div class="detail">
       ${x.tide?`<div class="fig"><svg data-tide></svg></div><p class="note">Tide ${x.tide.start?x.tide.start.h+' m '+x.tide.start.state.toLowerCase()+' at the start':''}${x.tide.end?', '+x.tide.end.h+' m '+x.tide.end.state.toLowerCase()+' at the finish':''}.${x.tide.turns.length?' '+x.tide.turns.map(e=>`${e.k} ${fT(e.t)} (${e.h} m)`).join(', ')+' during the trip.':''} Range ${x.tide.range} m. Source: ${esc(x.tide.src)}.</p>`:''}
-      ${x.pres?`<div class="fig spark"><svg data-pres></svg></div><p class="note">Pressure ${x.pres.now} hPa at the start: ${sgn(x.pres.d48)} over the 48 h before,${x.pres.d24!=null?` ${sgn(x.pres.d24)} over the 24 h before,`:''} ${sgn(x.pres.d3)} over the 3 h before, ${sgn(x.pres.d_trip)} during the trip.</p>`:''}
+      ${x.pres?`<div class="fig spark"><svg data-pres></svg></div><p class="note">Barometric pressure ${x.pres.now} hPa at the start: ${sgn(x.pres.d48)} over the 48 h before,${x.pres.d24!=null?` ${sgn(x.pres.d24)} over the 24 h before,`:''} ${sgn(x.pres.d3)} over the 3 h before, ${sgn(x.pres.d_trip)} during the trip.</p>`:''}
+      ${x.rain&&x.rain.r48!=null?`<p class="note">Rain: ${x.rain.r24} mm in the 24 h before, ${x.rain.r48} mm in the 48 h before, ${x.rain.trip??0} mm during the trip.</p>`:''}
       ${x.sol?`<p class="note">${esc(x.sol.phaseName)}, ${x.sol.illum}% lit. Solunar: ${x.sol.majMin?x.sol.majMin+' min in a major period':''}${x.sol.majMin&&x.sol.minMin?', ':''}${x.sol.minMin?x.sol.minMin+' min in a minor period':''}${x.sol.period==='None'?'no major or minor period during the trip':''}. ${x.wx?`Wind ${x.wx.wind} km/h ${compass(x.wx.dir)} (up to ${x.wx.gust}), air ${x.wx.temp} °C, cloud ${x.wx.cloud}%.`:''}</p>`:''}
       ${c.notes?`<p>${esc(c.notes)}</p>`:''}
       <div class="row"><button class="sm" data-act="edit">Edit</button><button class="sm" data-act="refetch">Refetch conditions</button><button class="sm" data-act="del">Delete</button></div></div></div>`}).join(''):'<p class="note">No trips yet. Log your first one on the Log tab when you get home.</p>';
@@ -329,6 +332,8 @@ function lightBand(c){const{mid,ss,sr}=sunTimes(c);
   if(sr){const d=(mid-sr)/H;if(d>=-2&&d<0)return LIGHT[1];if(d>=0&&d<2)return LIGHT[2]}
   return sunAlt(mid,c.lat,c.lon)>0?LIGHT[3]:LIGHT[0]}
 const throughSunset=c=>{const{ss}=sunTimes(c);return ss&&ss>=c.t0&&ss<=c.t1?'Yes':'No'};
+const RAIN=['Dry','1–5 mm','5–20 mm','Over 20 mm'];
+const rainB=r=>r==null?null:RAIN[r<1?0:r<5?1:r<20?2:3];
 const WIND=['Under 5 km/h','5–10 km/h','10–15 km/h','15–20 km/h','20–30 km/h','Over 30 km/h'];
 const windB=w=>WIND[w<5?0:w<10?1:w<15?2:w<20?3:w<30?4:5];
 const DIMS=[
@@ -337,8 +342,8 @@ const DIMS=[
  ['Tide at the middle of the trip',c=>c.cond?.tide?.stage,['Low','Early incoming','Late incoming','High','Early outgoing','Late outgoing']],
  ['Light',lightBand,LIGHT],
  ['Fished through sunset',c=>c.cond?throughSunset(c):null,['Yes','No']],
- ['Pressure over the 24 h before',p24,['Falling','Steady','Rising']],
- ['Pressure over the 48 h before',c=>c.cond?.pres?.trend,['Falling','Steady','Rising']],
+ ['Barometric pressure',null,null,[['Over the 24 h before',p24,['Falling','Steady','Rising']],['Over the 48 h before',c=>c.cond?.pres?.trend,['Falling','Steady','Rising']]]],
+ ['Rain',null,null,[['In the 24 h before',c=>rainB(c.cond?.rain?.r24),RAIN],['In the 48 h before',c=>rainB(c.cond?.rain?.r48),RAIN],['During the trip',c=>rainB(c.cond?.rain?.trip),RAIN]]],
  ['Wind strength',c=>c.cond?.wx?windB(c.cond.wx.wind):null,WIND],
  ['Wind direction',c=>c.cond?.wx&&c.cond.wx.wind>=5?compass(c.cond.wx.dir):null,["N","NE","E","SE","S","SW","W","NW"]],
  ['Solunar period fished',c=>c.cond?.sol?.period,['Major','Minor','None']],
@@ -356,13 +361,16 @@ function trends(cs){
   if(trips.length<1){$('#trends').innerHTML='<p class="note">Trends appear once you have logged a few trips. Log the blank days too, so the numbers stay honest.</p>';return}
   const F=trips.reduce((a,c)=>a+n(c),0),Hs=trips.reduce((a,c)=>a+hrs(c),0);
   $('#trends').innerHTML=`<div class="seg" role="group" style="margin:12px 0"><button type="button" data-m="hour" aria-pressed="${trendMode==='hour'}">Per person per hour</button><button type="button" data-m="trip" aria-pressed="${trendMode==='trip'}">Per person per trip</button><button type="button" data-m="size" aria-pressed="${trendMode==='size'}">Snapper size</button></div>
-   <p class="note">${trips.length} trips, ${Hs.toFixed(0)} fisherman-hours, ${F} ${esc(sp?sp.toLowerCase():'fish')}: ${(F/Hs).toFixed(2)} per person per hour overall. With only a few trips in a group, read these as hints.</p>`+
-  DIMS.filter(d=>!(d[0]==='Spot'&&spot)).map(([name,f,order])=>{const g=new Map();for(const c of trips){const k=f(c);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(c)}if(!g.size)return'';
+   <p class="note">${trips.length} trips, ${Hs.toFixed(0)} fisherman-hours, ${F} ${esc(sp?sp.toLowerCase():'fish')}: ${(F/Hs).toFixed(2)} per person per hour overall. With only a few trips in a group, read these as hints.</p>`;
+  const block=(f,order)=>{const g=new Map();for(const c of trips){const k=f(c);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(c)}if(!g.size)return null;
     const keys=(order||[...g.keys()]).filter(k=>g.has(k));
     const val=k=>{const a=g.get(k);if(trendMode==='size'){const z=a.filter(c=>c.snapSize&&c.counts?.Snapper);const w=z.reduce((s,c)=>s+c.counts.Snapper,0);return w?z.reduce((s,c)=>s+c.counts.Snapper*(c.snapSize[0]+c.snapSize[1])/2,0)/w:0}const fish=a.reduce((s,c)=>s+n(c),0);return trendMode==='hour'?fish/a.reduce((s,c)=>s+hrs(c),0):fish/a.reduce((s,c)=>s+(c.anglers||1),0)};
-    const mx=Math.max(...keys.map(val),0.01);
-    const top=keys.filter(k=>val(k)===mx&&val(k))[0];
-    return`<details class="tr" data-name="${esc(name)}"${trendOpen.has(name)?' open':''}><summary><span>${name}</span><span class="note">${top?'Best: '+esc(top):''}</span></summary><div class="bars">`+keys.map(k=>{const v=val(k),m=g.get(k).length;return`<div class="bar"><span>${esc(k)}</span><i style="width:${(trendMode==='size'?(v?Math.max(2,(v-30)/Math.max(mx-30,1)*100):0):v/mx*100).toFixed(1)}%;${v===mx&&v?'background:var(--acc)':''}"></i><span class="n">${trendMode==='size'?(v?v.toFixed(0)+' cm':'—'):v.toFixed(1)} · ${m} trip${m>1?'s':''}</span></div>`}).join('')+'</div></details>'}).join('')}
+    const mx=Math.max(...keys.map(val),0.01),top=keys.filter(k=>val(k)===mx&&val(k))[0];
+    return{top,html:'<div class="bars">'+keys.map(k=>{const v=val(k),m=g.get(k).length;return`<div class="bar"><span>${esc(k)}</span><i style="width:${(trendMode==='size'?(v?Math.max(2,(v-30)/Math.max(mx-30,1)*100):0):v/mx*100).toFixed(1)}%;${v===mx&&v?'background:var(--acc)':''}"></i><span class="n">${trendMode==='size'?(v?v.toFixed(0)+' cm':'—'):v.toFixed(1)} · ${m} trip${m>1?'s':''}</span></div>`}).join('')+'</div>'}};
+  $('#trends').innerHTML+=DIMS.filter(d=>!(d[0]==='Spot'&&spot)).map(([name,f,order,sub])=>{
+    const parts=(sub||[[null,f,order]]).map(([lab,sf,so])=>({lab,b:block(sf,so)})).filter(p=>p.b);if(!parts.length)return'';
+    const best=parts.find(p=>p.b.top),bestTxt=best?'Best: '+esc(best.b.top)+(sub?' ('+esc(best.lab.replace(/^(Over|In) the /,'').replace(' before',''))+')':''):'';
+    return`<details class="tr" data-name="${esc(name)}"${trendOpen.has(name)?' open':''}><summary><span>${name}</span><span class="note">${bestTxt}</span></summary>${parts.map(p=>(p.lab?`<p class="lab" style="margin:6px 0 4px">${esc(p.lab)}</p>`:'')+p.b.html).join('')}</details>`}).join('')}
 $('#trends').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){trendMode=m;render()}});
 $('#trends').addEventListener('toggle',e=>{const d=e.target;if(!d.dataset?.name)return;d.open?trendOpen.add(d.dataset.name):trendOpen.delete(d.dataset.name);ls.set('trendOpen',[...trendOpen])},true);
 $('#fSp').onchange=render;$('#fSpot').onchange=render;
@@ -371,9 +379,9 @@ $('#fSp').onchange=render;$('#fSpot').onchange=render;
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 $('#expJson').onclick=async()=>{const cs=await all();download(`tide-log-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:2,spots,trips:cs}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips.`};
 $('#expCsv').onclick=async()=>{const cs=(await all()).sort((a,b)=>a.t0-b.t0),sps=[...new Set([...MAIN_FISH,...cs.flatMap(c=>Object.keys(c.counts||{}))])];
-  const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'snapper_min_cm','snapper_max_cm','fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_24h','pressure_3h','pressure_trend','wind_kmh','wind_dir','air_c','notes'];
+  const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'snapper_min_cm','snapper_max_cm','fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_24h','pressure_3h','pressure_trend','rain_24h_mm','rain_48h_mm','rain_trip_mm','wind_kmh','wind_dir','air_c','notes'];
   const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;
-  const rows=cs.map(c=>{const x=c.cond||{},h=(c.t1-c.t0)/H;return[c.date,new Date(c.t0).toTimeString().slice(0,5),new Date(c.t1).toTimeString().slice(0,5),h.toFixed(2),c.spot,c.lat,c.lon,...sps.map(s=>c.counts?.[s]||0),c.snapSize?.[0],c.snapSize?.[1],c.anglers||1,c.method||'',total(c),(total(c)/h/(c.anglers||1)).toFixed(2),x.tide?.movement,x.tide?.stage,x.tide?.start?.h,x.tide?.end?.h,x.tide?.src,x.sol?.period,x.sol?.majMin,x.sol?.minMin,x.sol?.phaseName,x.sol?.illum,x.sol?.light,x.pres?.now,x.pres?.d48,x.pres?.d24,x.pres?.d3,x.pres?.trend,x.wx?.wind,x.wx?compass(x.wx.dir):'',x.wx?.temp,c.notes].map(q).join(',')});
+  const rows=cs.map(c=>{const x=c.cond||{},h=(c.t1-c.t0)/H;return[c.date,new Date(c.t0).toTimeString().slice(0,5),new Date(c.t1).toTimeString().slice(0,5),h.toFixed(2),c.spot,c.lat,c.lon,...sps.map(s=>c.counts?.[s]||0),c.snapSize?.[0],c.snapSize?.[1],c.anglers||1,c.method||'',total(c),(total(c)/h/(c.anglers||1)).toFixed(2),x.tide?.movement,x.tide?.stage,x.tide?.start?.h,x.tide?.end?.h,x.tide?.src,x.sol?.period,x.sol?.majMin,x.sol?.minMin,x.sol?.phaseName,x.sol?.illum,x.sol?.light,x.pres?.now,x.pres?.d48,x.pres?.d24,x.pres?.d3,x.pres?.trend,x.rain?.r24,x.rain?.r48,x.rain?.trip,x.wx?.wind,x.wx?compass(x.wx.dir):'',x.wx?.temp,c.notes].map(q).join(',')});
   download('tide-log-trips.csv',[cols.join(','),...rows].join('\n'),'text/csv')};
 $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
   for(const s of j.spots||[])if(!spots.some(x=>x.id===s.id))spots.push(s);saveSpots();
