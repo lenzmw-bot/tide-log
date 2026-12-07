@@ -19,7 +19,7 @@
    LAYOUT: one column, conditions card on top, form below, bottom tab bar. */
 :root{color-scheme:light dark;--bg:light-dark(#eef3f2,#0b1a1e);--card:light-dark(#fff,#13272c);--ink:light-dark(#10211f,#e7f0ee);--mute:light-dark(#5a6d6b,#93a9a6);--line:light-dark(#d7e2e0,#24393e);--sea:#0d4552;--sea2:light-dark(#1b7b88,#3fb0bd);--acc:#ff6b4a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 h1,h2,h3,.lab,.tab,button{font-family:"Barlow Condensed",Barlow,sans-serif}
 header{background:var(--sea);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 64px}
@@ -70,8 +70,14 @@ button.sm{font-size:16px;min-height:44px;padding:8px 12px}
 .note{font-size:13px;color:var(--mute);margin:6px 0}
 .status{font-size:14px;padding:8px 10px;border-radius:10px;background:var(--bg);margin-top:8px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tab{flex:1;background:none;border-radius:0;font-size:18px;color:var(--mute);min-height:60px}
+.tab{flex:1;background:none;border-radius:0;font-size:17px;padding:12px 4px;color:var(--mute);min-height:60px}
 .tab[aria-selected=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+.lbr{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.lbr:first-child{border-top:0}.lbr .pos{font:700 28px "Barlow Condensed";color:var(--mute);text-align:center}.lbr.p1 .pos{color:var(--acc)}.lbr b{font:700 26px "Barlow Condensed";white-space:nowrap}
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;display:inline-grid;place-items:center;background:var(--sea2);color:#fff;font:700 20px "Barlow Condensed"}.av.big2{width:56px;height:56px;font-size:26px}.who{display:inline-flex;align-items:center;gap:8px;padding:4px 14px 4px 4px}.who .av{width:34px;height:34px;font-size:17px}
+.lbr{grid-template-columns:2.2em 40px minmax(0,1fr) auto}.lbr .fishph{grid-column:1/-1;display:none}.lbr.open .fishph{display:block}.lbr:has(.fishph){cursor:pointer}.lbr:has(.fishph) strong::after{content:" 📷";font-size:14px}
+.fishph{width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:8px 0;background:var(--bg)}.thumbph{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none}
+.phbtn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;border:2px dashed var(--line);font:700 18px "Barlow Condensed";cursor:pointer}.avlab{margin:0;cursor:pointer}
+#bfForm .fish{grid-template-columns:3em minmax(0,1fr) 3em}
 .view{display:none}.view.on{display:block}
 .catch{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .catch:first-child{border-top:0}
@@ -171,12 +177,45 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <p class="note" id="tideFiles"></p>
   </div>
 </section>
+
+<section class="view" id="v-board">
+  <form class="card" id="bfForm" autocomplete="off">
+    <h2>Record a good fish</h2>
+    <p class="note" style="margin-top:0">Only for the ones worth bragging about. Goes on the leaderboard.</p>
+    <label>Who caught it</label>
+    <div class="seg" id="bfWho"></div>
+    <div class="row" id="bfNewRow" hidden style="margin-top:8px"><input id="bfNew" placeholder="Name" maxlength="20"><button type="button" class="sm" id="bfAdd">Add</button></div>
+    <label>Fish</label>
+    <div class="seg" id="bfSp"></div>
+    <div class="row" style="justify-content:space-between;margin-top:12px"><label for="bfLen" style="margin:0">Length</label><b id="bfLenN" style="font:700 30px 'Barlow Condensed'">40 cm</b></div>
+    <div class="fish"><button type="button" class="sm" data-len="-1" aria-label="1 cm shorter">−</button><input type="range" id="bfLen" min="15" max="100" step="1" value="40" aria-label="Length in cm"><button type="button" class="sm" data-len="1" aria-label="1 cm longer">+</button></div>
+    <label class="sm" style="margin:10px 0 0"><span class="phbtn" id="bfPhBtn">📷 Add photo of the fish</span><input type="file" id="bfPh" accept="image/*" hidden></label>
+    <div id="bfPhPrev"></div>
+    <details style="margin-top:6px"><summary class="lab">Weight, day and spot (optional)</summary>
+      <div class="grid"><div><label for="bfKg">Weight (kg)</label><input id="bfKg" type="number" inputmode="decimal" min="0" max="50" step="0.1" placeholder="e.g. 2.4"></div>
+      <div><label for="bfDate">Day</label><input id="bfDate" type="date"></div></div>
+      <label for="bfSpot">Spot</label><select id="bfSpot"></select>
+    </details>
+    <button class="pri" type="submit">Save fish</button>
+    <div class="status" id="bfMsg" hidden></div>
+  </form>
+  <div class="card"><h2>Leaderboard</h2>
+    <div class="seg" id="lbMode"><button type="button" class="sm" data-lb="month">Month</button><button type="button" class="sm" data-lb="year">Year</button></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="sm" data-step="-1" aria-label="Previous">‹</button><strong id="lbPeriod" style="font:700 22px 'Barlow Condensed'"></strong><button type="button" class="sm" data-step="1" aria-label="Next">›</button></div>
+    <label for="lbSp">Fish</label><select id="lbSp"></select>
+    <div id="lb"></div>
+    <h3>Fish recorded</h3>
+    <div id="lbList"></div>
+  </div>
+  <div class="card"><h2>Anglers</h2><div id="anglers2"></div></div>
+</section>
 </main>
 
 <nav role="tablist">
   <button class="tab" role="tab" aria-selected="true" data-v="log">Log</button>
   <button class="tab" role="tab" aria-selected="false" data-v="list">Trips</button>
   <button class="tab" role="tab" aria-selected="false" data-v="trends">Trends</button>
+  <button class="tab" role="tab" aria-selected="false" data-v="board">Leaderboard</button>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

@@ -11,8 +11,16 @@ const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return nu
 
 /* ---------- storage ---------- */
 let dbp=null;
-function idb(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('tidelog',2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('trips'))r.result.createObjectStore('trips',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+function idb(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('tidelog',3);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('trips'))r.result.createObjectStore('trips',{keyPath:'id'});if(!r.result.objectStoreNames.contains('photos'))r.result.createObjectStore('photos',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
 const mem=new Map();
+/* photos: data URLs keyed 'a:<angler>' (profile) or 'f:<fish id>' (fish on the board); kept in memory too */
+const PH=new Map();
+async function photoPut(id,data){PH.set(id,data);try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').put({id,data});t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{}}
+async function photoDel(id){PH.delete(id);try{const d=await idb();await new Promise(res=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').delete(id);t.oncomplete=res})}catch{}}
+async function photoLoad(){try{const d=await idb();const rs=await new Promise(res=>{const r=d.transaction('photos').objectStore('photos').getAll();r.onsuccess=()=>res(r.result)});for(const x of rs)PH.set(x.id,x.data)}catch{}}
+function shrink(file,max,square){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight,sx=0,sy=0,sw=w,sh=h;
+  if(square){const m=Math.min(w,h);sx=(w-m)/2;sy=(h-m)/2;sw=sh=m;w=h=Math.min(max,m)}else{const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k)}
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.82))};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad image'))};im.src=u})}
 async function putLocal(c){c.updated=Date.now();try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').put(c);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{mem.set(c.id,c)}}
 async function delLocal(id){try{const d=await idb();await new Promise(res=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').delete(id);t.oncomplete=res})}catch{mem.delete(id)}}
 async function all(){try{const d=await idb();return await new Promise(res=>{const r=d.transaction('trips').objectStore('trips').getAll();r.onsuccess=()=>res(r.result)})}catch{return[...mem.values()]}}
@@ -385,9 +393,68 @@ $('#trends').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){trend
 $('#trends').addEventListener('toggle',e=>{const d=e.target;if(!d.dataset?.name)return;d.open?trendOpen.add(d.dataset.name):trendOpen.delete(d.dataset.name);ls.set('trendOpen',[...trendOpen])},true);
 $('#fSp').onchange=render;$('#fSpot').onchange=render;
 
+/* ---------- leaderboard: individual good fish ---------- */
+const BF_SP=['Snapper','Trevally','Kahawai','Kingfish','Gurnard','John Dory','Other'];
+let bigFish=ls.get('bigFish')||[],fishers=ls.get('fishers')||[],bfWho=ls.get('bfWho')||'',bfSp=ls.get('bfSp')||'Snapper',lbMode='month',lbOff=0;
+const saveBig=()=>ls.set('bigFish',bigFish);
+let bfPhoto=null;
+const av=(n,cls='av')=>{const p=PH.get('a:'+n);return p?`<img class="${cls}" src="${p}" alt="">`:`<span class="${cls}">${esc(n.slice(0,1).toUpperCase())}</span>`};
+function anglersRender(){$('#anglers2').innerHTML=fishers.length?fishers.map(n=>`<div class="sug"><label class="avlab" title="Change photo">${av(n,'av big2')}<input type="file" accept="image/*" data-avp="${esc(n)}" hidden></label><span style="flex:1"><strong>${esc(n)}</strong><span class="note" style="display:block;margin:0">${bigFish.filter(f=>f.who===n).length} fish recorded · tap the photo to change it</span></span><button type="button" class="sm" data-rmw="${esc(n)}">Remove</button></div>`).join(''):'<p class="note">No anglers yet. Add one in Record a good fish above.</p>'}
+function bfRender(){
+  if(bfWho&&!fishers.includes(bfWho))bfWho='';
+  $('#bfWho').innerHTML=fishers.map(n=>`<button type="button" class="sm who" data-who="${esc(n)}" aria-pressed="${n===bfWho}">${av(n)}${esc(n)}</button>`).join('')+`<button type="button" class="sm" data-who="+" aria-pressed="false">+ Add name</button>`;
+  if(!fishers.length)$('#bfNewRow').hidden=false;else if(!$('#bfNew').value&&document.activeElement!==$('#bfNew'))$('#bfNewRow').hidden=true;
+  $('#bfSp').innerHTML=BF_SP.map(n=>`<button type="button" class="sm" data-sp2="${esc(n)}" aria-pressed="${n===bfSp}">${esc(n)}</button>`).join('');
+  const cur=pin.src==='spot'&&spotById(pin.spotId)?.name||nearSpot(pin.lat,pin.lon)?.name||'';
+  $('#bfSpot').innerHTML='<option value="">No spot</option>'+spots.map(s=>`<option${s.name===cur?' selected':''}>${esc(s.name)}</option>`).join('');
+  if(!$('#bfDate').value)$('#bfDate').value=localDay(Date.now());$('#bfDate').max=localDay(Date.now());
+  $('#bfPhPrev').innerHTML=bfPhoto?`<img src="${bfPhoto}" alt="Fish photo" class="fishph"><button type="button" class="sm" id="bfPhRm">Remove photo</button>`:'';$('#bfPhBtn').textContent=bfPhoto?'Change photo':'📷 Add photo of the fish';anglersRender()}
+const bfLenShow=()=>$('#bfLenN').textContent=$('#bfLen').value+' cm';
+$('#bfLen').addEventListener('input',bfLenShow);
+$('#bfForm').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.len){const r=$('#bfLen');r.value=+r.value+ +t.dataset.len;bfLenShow();return}
+  if(t.dataset.who==='+'){$('#bfNewRow').hidden=false;$('#bfNew').focus();return}
+  if(t.dataset.who){bfWho=t.dataset.who;ls.set('bfWho',bfWho);bfRender();return}
+  if(t.dataset.sp2){bfSp=t.dataset.sp2;ls.set('bfSp',bfSp);bfRender();return}});
+function bfAddName(){const n=$('#bfNew').value.trim();if(!n)return;if(!fishers.some(x=>x.toLowerCase()===n.toLowerCase()))fishers.push(n);ls.set('fishers',fishers);bfWho=fishers.find(x=>x.toLowerCase()===n.toLowerCase());ls.set('bfWho',bfWho);$('#bfNew').value='';$('#bfNewRow').hidden=true;bfRender()}
+$('#bfAdd').onclick=bfAddName;
+$('#bfPh').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{bfPhoto=await shrink(f,1280)}catch{$('#bfMsg').hidden=false;$('#bfMsg').textContent='That photo could not be read.'}e.target.value='';bfRender()};
+$('#bfPhPrev').onclick=e=>{if(e.target.id==='bfPhRm'){bfPhoto=null;bfRender()}};
+$('#anglers2').onchange=async e=>{const n=e.target.dataset.avp,f=e.target.files?.[0];if(!n||!f)return;try{await photoPut('a:'+n,await shrink(f,240,true))}catch{}bfRender();lbRender()};
+$('#anglers2').onclick=e=>{const n=e.target.dataset.rmw;if(!n)return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again';return}fishers=fishers.filter(x=>x!==n);ls.set('fishers',fishers);photoDel('a:'+n);bfRender();lbRender()};
+$('#bfNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();bfAddName()}});
+$('#bfForm').addEventListener('submit',e=>{e.preventDefault();const m=$('#bfMsg');m.hidden=false;
+  if($('#bfNew').value.trim())bfAddName();
+  if(!bfWho){m.textContent='Pick who caught it first.';return}
+  const kg=parseFloat($('#bfKg').value),f={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),who:bfWho,sp:bfSp,cm:+$('#bfLen').value,kg:kg>0?+kg.toFixed(2):null,date:$('#bfDate').value||localDay(Date.now()),spot:$('#bfSpot').value};
+  bigFish.push(f);saveBig();$('#bfKg').value='';if(bfPhoto){f.photo=1;saveBig();photoPut('f:'+f.id,bfPhoto);bfPhoto=null}bfRender();
+  m.textContent=`Saved: ${f.who}, ${f.cm} cm ${f.sp.toLowerCase()}${f.kg?`, ${f.kg} kg`:''}.`;lbMode='month';lbOff=0;lbRender()});
+function lbRange(){const d=new Date();if(lbMode==='year'){const y=d.getFullYear()+lbOff;return{a:`${y}-01-01`,b:`${y+1}-01-01`,name:String(y)}}
+  const s=new Date(d.getFullYear(),d.getMonth()+lbOff,1),e=new Date(s.getFullYear(),s.getMonth()+1,1);return{a:localDay(s),b:localDay(e),name:s.toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}}
+const bfDay=d=>new Date(dayStart(d)).toLocaleDateString('en-NZ',{day:'numeric',month:'short'});
+function lbRender(){const r=lbRange();$('#lbPeriod').textContent=r.name;
+  document.querySelectorAll('#lbMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lb===lbMode));
+  $('#lbMode').nextElementSibling.querySelector('[data-step="1"]').disabled=lbOff>=0;
+  const inP=bigFish.filter(f=>f.date>=r.a&&f.date<r.b);
+  const sps=[...new Set(bigFish.map(f=>f.sp))],sel=$('#lbSp'),v=sel.value||(sps.includes('Snapper')?'Snapper':'');
+  sel.innerHTML='<option value="">Any fish</option>'+sps.map(s=>`<option>${esc(s)}</option>`).join('');sel.value=sps.includes(v)?v:'';
+  const fs=inP.filter(f=>!sel.value||f.sp===sel.value),best=new Map(),cnt=new Map();
+  const better=(x,y)=>x.cm-y.cm||(x.kg||0)-(y.kg||0);
+  for(const f of fs){cnt.set(f.who,(cnt.get(f.who)||0)+1);if(!best.has(f.who)||better(f,best.get(f.who))>0)best.set(f.who,f)}
+  const rank=[...best.values()].sort((x,y)=>better(y,x));
+  const medal=['🥇','🥈','🥉'];
+  $('#lb').innerHTML=rank.length?rank.map((f,i)=>`<div class="lbr${i?'':' p1'}" data-fid="${esc(f.id)}"><span class="pos">${medal[i]||i+1}</span>${av(f.who)}<div><strong>${esc(f.who)}</strong><div class="note" style="margin:0">${sel.value?'':esc(f.sp)+' · '}${bfDay(f.date)}${f.spot?' · '+esc(f.spot):''} · ${cnt.get(f.who)} recorded</div></div><b>${f.cm} cm${f.kg?`<span class="note" style="display:block;text-align:right;margin:0">${f.kg} kg</span>`:''}</b>${PH.get('f:'+f.id)?`<img class="fishph" src="${PH.get('f:'+f.id)}" alt="${esc(f.who)}'s ${esc(f.sp.toLowerCase())}">`:''}</div>`).join(''):`<p class="note">No ${sel.value?esc(sel.value.toLowerCase())+' ':'fish '}recorded in ${esc(r.name)} yet.</p>`;
+  const list=[...inP].sort((x,y)=>y.date.localeCompare(x.date)||y.cm-x.cm);
+  $('#lbList').innerHTML=list.length?list.map(f=>`<div class="sug">${PH.get('f:'+f.id)?`<img class="thumbph" src="${PH.get('f:'+f.id)}" alt="" data-big="${esc(f.id)}">`:''}<span style="flex:1">${bfDay(f.date)} · <strong>${esc(f.who)}</strong> · ${f.cm} cm ${esc(f.sp.toLowerCase())}${f.kg?`, ${f.kg} kg`:''}${f.spot?` <span class="note">${esc(f.spot)}</span>`:''}</span><button type="button" class="sm" data-delf="${esc(f.id)}">Delete</button></div>`).join(''):'<p class="note">Nothing recorded in this period.</p>'}
+$('#lbMode').onclick=e=>{const m=e.target.dataset.lb;if(m){lbMode=m;lbOff=0;lbRender()}};
+$('#lbPeriod').parentElement.onclick=e=>{const s=e.target.dataset.step;if(s){lbOff=Math.min(0,lbOff+ +s);lbRender()}};
+$('#lbSp').onchange=lbRender;
+$('#lbList').onclick=e=>{const id=e.target.dataset.delf;if(!id)return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again';return}bigFish=bigFish.filter(f=>f.id!==id);saveBig();photoDel('f:'+id);lbRender();anglersRender()};
+$('#lb').onclick=e=>{const r=e.target.closest('.lbr');if(r)r.classList.toggle('open')};
+
 /* ---------- backup ---------- */
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
-$('#expJson').onclick=async()=>{const cs=await all();download(`fishing-journal-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:2,spots,trips:cs}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips.`};
+$('#expJson').onclick=async()=>{const cs=await all();download(`fishing-journal-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:3,spots,trips:cs,fishers,bigFish,photos:Object.fromEntries(PH)}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips and ${bigFish.length} recorded fish.`};
 $('#expCsv').onclick=async()=>{const cs=(await all()).sort((a,b)=>a.t0-b.t0),sps=[...new Set([...MAIN_FISH,...cs.flatMap(c=>Object.keys(c.counts||{}))])];
   const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'snapper_min_cm','snapper_max_cm','fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_24h','pressure_3h','pressure_trend','rain_24h_mm','rain_48h_mm','rain_trip_mm','wind_kmh','wind_dir','air_c','notes'];
   const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;
@@ -396,17 +463,19 @@ $('#expCsv').onclick=async()=>{const cs=(await all()).sort((a,b)=>a.t0-b.t0),sps
 $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
   for(const s of j.spots||[])if(!spots.some(x=>x.id===s.id))spots.push(s);saveSpots();
   for(const c of j.trips||[]){if(c.id&&c.t0&&c.t1){await putLocal(c);n++}}
-  $('#bkMsg').textContent=`Imported ${n} trips.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Fishing Journal backup.'}};
+  let nf=0;for(const f of j.bigFish||[])if(f.id&&f.who&&f.cm&&!bigFish.some(x=>x.id===f.id)){bigFish.push(f);nf++}saveBig();
+  for(const w of j.fishers||[])if(!fishers.includes(w))fishers.push(w);for(const[k,v]of Object.entries(j.photos||{}))if(!PH.has(k)&&/^data:image\//.test(v))await photoPut(k,v);ls.set('fishers',fishers);bfRender();lbRender();
+  $('#bkMsg').textContent=`Imported ${n} trips and ${nf} recorded fish.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Fishing Journal backup.'}};
 
 /* ---------- wiring ---------- */
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}if(b.dataset.v==='board'){bfRender();lbRender()}});
 $('#form').addEventListener('submit',e=>{e.preventDefault();save()});
 $('#refresh').onclick=refreshNow;
 const ro=new ResizeObserver(()=>{drawNow();drawDay()});ro.observe($('#tideSvg'));
 addEventListener('online',retryPending);
 ports().then(ps=>{$('#tideFiles').textContent=ps.length?'Tide tables loaded: '+ps.filter(p=>Object.keys(p.files||{}).length).map(p=>p.name+' '+Object.keys(p.files).join(', ')).join('; ')+'.':'No LINZ tide tables found; using the Open-Meteo model.'});
-window.TideLog={conditions,solunar,parseLinz,tideAt,tideExtremes,extremes,nzToUtc,putLocal,all,render,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()}};
-initMap();renderSpotSel();renderFish();setRange('anglers',ls.get('lastAnglers')||2);setRange('method',ls.get('lastMethod')??2);snapShow();setDate(localDay(Date.now()));
+window.TideLog={conditions,solunar,parseLinz,tideAt,tideExtremes,extremes,nzToUtc,putLocal,all,render,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()},photoPut,setBigFish:(f,n)=>{bigFish=f;fishers=n;saveBig();ls.set('fishers',n);bfRender();lbRender()}};
+initMap();renderSpotSel();bfRender();bfLenShow();lbRender();photoLoad().then(()=>{bfRender();lbRender()});renderFish();setRange('anglers',ls.get('lastAnglers')||2);setRange('method',ls.get('lastMethod')??2);snapShow();setDate(localDay(Date.now()));
 {const tb=document.querySelector(`.tab[data-v="${location.hash.slice(1)}"]`);if(tb)tb.click()}
 $('#where').textContent=pinLabel();
 if(pin.src==='gps')locate().then(g=>{if(g)setPin({lat:g.lat,lon:g.lon,src:'gps'},true);else refreshNow()});else refreshNow();
