@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tide Log">
 <title>Tide Log</title>
-<meta name="claude:search" content="A phone fishing diary. Drop a pin or pick a saved spot, log a catch, and the app saves the time, tide state, moon phase and solunar period, and the 48 hour barometric pressure trend. A trends view shows which tides, moons and pressure trends your catches came on. Like a waterproof logbook crossed with a tide card.">
+<meta name="claude:search" content="A phone fishing trip diary. Pick the day, drag a time-window slider over that day's tide curve, slide how many snapper, trevally and kahawai you caught, and drop a pin. The app saves tide, moon, solunar periods and the 48 hour pressure trend for the trip, and shows catch rates by condition. Like a waterproof logbook crossed with a tide card.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -35,6 +35,21 @@ h3{font-size:18px;margin:16px 0 6px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .fig{position:relative;height:130px;margin:6px -4px 4px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
 .spark{height:54px}
+.fig.day{height:120px;margin:6px 15px 0}
+.row.daterow>input{flex:1 1 120px}.daterow button{flex:none;padding:8px 10px}
+.dual{position:relative;height:44px;margin:0}
+.dual input{position:absolute;inset:0;width:100%;margin:0;padding:0;min-height:44px;border:0;background:none;-webkit-appearance:none;appearance:none;pointer-events:none}
+.dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:30px;height:30px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px #0005;cursor:grab}
+.dual input::-moz-range-thumb{pointer-events:auto;width:26px;height:26px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px #0005}
+.dual input::-webkit-slider-runnable-track{background:none}.dual input::-moz-range-track{background:none}
+.dual::before{content:"";position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--line)}
+.dual i{position:absolute;top:18px;height:8px;border-radius:4px;background:var(--acc);opacity:.5}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:0}.ticks span{width:30px;text-align:center}
+.fish{display:grid;grid-template-columns:6.5em minmax(0,1fr) 2.6em;gap:10px;align-items:center;min-height:48px}
+.fish b{font:700 26px "Barlow Condensed";text-align:right}
+.fish input[type=range]{padding:0;border:0;background:none;accent-color:var(--sea2);min-height:44px}
+.win .big{font-size:30px}
+
 #map{height:260px;border-radius:12px;margin-top:8px;z-index:0;background:var(--bg)}
 label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
 input,select,textarea{width:100%;font:16px Barlow,sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
@@ -89,52 +104,50 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
   </div>
 
   <form class="card" id="form" autocomplete="off">
-    <h2>Log a catch</h2>
+    <h2>Log a trip</h2>
+    <label for="date">Day fished</label>
+    <div class="row daterow"><input id="date" type="date"><button type="button" class="sm" data-day="0">Today</button><button type="button" class="sm" data-day="1">Yesterday</button></div>
+
+    <label>Time out on the water</label>
+    <div class="win"><span id="winTxt" class="big"></span> <span class="note" id="winDur"></span></div>
+    <div class="fig day"><svg id="daySvg" aria-label="Tide on this day with your time window"></svg></div>
+    <div class="dual"><i></i><input type="range" id="t0" min="0" max="96" step="1" aria-label="Start time"><input type="range" id="t1" min="0" max="96" step="1" aria-label="Finish time"></div>
+    <div class="ticks"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>12am</span></div>
+    <p class="note">Drag the two orange handles to when you started and finished. Dark bars under the tide are solunar major periods, light bars are minor periods.</p>
+
+    <label>Fish caught</label>
+    <div id="fishRows"></div>
+    <div class="row" style="margin-top:6px"><select id="addSp" aria-label="Add a species"></select></div>
+
     <label for="spotSel">Where</label>
     <select id="spotSel"></select>
     <div id="map" role="application" aria-label="Map: tap to drop the pin where you fished"></div>
     <p class="note" id="pinMsg">Tap the map to drop the pin where you fished.</p>
     <div class="row" id="saveRow"><input id="spotName" placeholder="Name this spot, e.g. Snake Bank"><button type="button" class="sm" id="saveSpot">Save spot</button></div>
 
-    <label for="species">Species</label>
-    <input id="species" list="speciesList" placeholder="Snapper">
-    <datalist id="speciesList"></datalist>
-    <div class="grid">
-      <div><label for="len">Length (cm)</label><input id="len" type="number" inputmode="decimal" step="0.5" min="0"></div>
-      <div><label for="fate">Kept or released</label><select id="fate"><option>Kept</option><option>Released</option></select></div>
-    </div>
-    <label for="notes">Notes</label>
-    <textarea id="notes" placeholder="Water clarity, berley, what worked…"></textarea>
-    <label for="photo">Photo (optional)</label>
-    <input id="photo" type="file" accept="image/*">
-    <details style="margin-top:10px"><summary class="lab">More details: weight, bait, caught earlier</summary>
-      <div class="grid">
-        <div><label for="wt">Weight (kg)</label><input id="wt" type="number" inputmode="decimal" step="0.05" min="0"></div>
-        <div><label for="bait">Bait or lure</label><input id="bait" list="baitList" placeholder="Pilchard"><datalist id="baitList"></datalist></div>
-      </div>
-      <label for="when">Date and time (leave blank for now)</label><input id="when" type="datetime-local">
+    <details style="margin-top:10px"><summary class="lab">Add a note</summary>
+      <textarea id="notes" placeholder="Bait, water clarity, what worked…"></textarea>
     </details>
-    <button class="pri" type="submit">Save catch</button>
-    <button type="button" class="sm" id="blank" style="margin-top:8px;width:100%">Log a trip with no catch</button>
+    <button class="pri" type="submit">Save trip</button>
     <div class="status" id="saveMsg" hidden></div>
   </form>
 </section>
 
 <section class="view" id="v-list">
-  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Catches</h2><span class="note" id="count"></span></div>
-    <input id="search" placeholder="Search species, spot, bait" style="margin-top:10px">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Trips</h2><span class="note" id="count"></span></div>
+    <input id="search" placeholder="Search spot, species, notes" style="margin-top:10px">
     <div id="list"></div>
   </div>
 </section>
 
 <section class="view" id="v-trends">
   <div class="card"><h2>Trends</h2>
-    <div class="grid"><div><label for="fSp">Species</label><select id="fSp"></select></div><div><label for="fSpot">Spot</label><select id="fSpot"></select></div></div>
+    <div class="grid"><div><label for="fSp">Fish</label><select id="fSp"></select></div><div><label for="fSpot">Spot</label><select id="fSpot"></select></div></div>
     <div id="trends"></div>
   </div>
   <div class="card"><h2>My spots</h2><ul class="spots" id="spotList"></ul></div>
   <div class="card"><h2>Backup</h2>
-    <p class="note">Catches are stored on this phone only. Export a backup now and then.</p>
+    <p class="note">Trips are stored on this phone only. Export a backup now and then.</p>
     <div class="row"><button class="sm" id="expJson">Export backup</button><button class="sm" id="expCsv">Export spreadsheet (CSV)</button><label class="sm" style="margin:0"><span class="chip">Import backup</span><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
     <p class="note" id="bkMsg"></p>
     <h3>Where the numbers come from</h3>
@@ -146,7 +159,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 
 <nav role="tablist">
   <button class="tab" role="tab" aria-selected="true" data-v="log">Log</button>
-  <button class="tab" role="tab" aria-selected="false" data-v="list">Catches</button>
+  <button class="tab" role="tab" aria-selected="false" data-v="list">Trips</button>
   <button class="tab" role="tab" aria-selected="false" data-v="trends">Trends</button>
 </nav>
 
