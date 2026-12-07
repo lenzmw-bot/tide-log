@@ -78,6 +78,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);b
 .fishph{width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:8px 0;background:var(--bg)}.thumbph{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none}
 .phbtn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;border:2px dashed var(--line);font:700 18px "Barlow Condensed";cursor:pointer}.avlab{margin:0;cursor:pointer}
 #bfForm .fish{grid-template-columns:3em minmax(0,1fr) 3em}
+@keyframes flash{0%,100%{box-shadow:none}30%,70%{box-shadow:0 0 0 3px var(--acc)}}.flash{animation:flash 1.2s 2;border-radius:12px}#crewN{color:var(--acc)}
 .view{display:none}.view.on{display:block}
 .catch{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .catch:first-child{border-top:0}

@@ -306,8 +306,8 @@ $('#addSp').onchange=e=>{const sp=e.target.value;if(sp&&!extra.includes(sp)){ext
 
 async function save(){
   const msg=$('#saveMsg');msg.hidden=false;const[t0,t1]=win();
-  if(t1-t0<Q){msg.textContent='Slide the time handles to when you were out.';return}
-  if(!crew.length){msg.textContent='Tap who was fishing (under On board).';return}
+  if(t1-t0<Q){msg.textContent='Slide the time handles to when you were out.';$('#daySvg').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(!crew.length){msg.textContent='Tap who was fishing (under On board), then Save trip again.';const cs=$('#crewSel');cs.scrollIntoView({behavior:'smooth',block:'center'});cs.classList.remove('flash');void cs.offsetWidth;cs.classList.add('flash');$('#crewN').textContent=fishers.length?'(tap who was fishing)':'(add who was fishing)';if(!fishers.length){$('#crewNewRow').hidden=false;setTimeout(()=>$('#crewNew').focus(),400)}return}
   if(pin.src==='gps'){const g=await locate();if(g){pin.lat=g.lat;pin.lon=g.lon}}
   const counts={};document.querySelectorAll('#fishRows .fish input').forEach(i=>{if(+i.value)counts[i.dataset.sp]=+i.value});
   const sp=pin.src==='spot'?spotById(pin.spotId):nearSpot(pin.lat,pin.lon);
