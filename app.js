@@ -183,7 +183,11 @@ function setPin(p,move){pin=p;ls.set('pin',pin);
   renderSpotSel();clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshNow();loadDay()},600)}
 function initMap(){if(!window.L){$('#map').innerHTML='<p class="note" style="padding:12px">Map could not load (offline?). Pick a saved spot or use GPS.</p>';return}
   map=L.map('map').setView([pin.lat,pin.lon],13);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+  const aerial=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+  const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  (ls.get('baseMap')==='Map'?street:aerial).addTo(map);
+  L.control.layers({'Aerial':aerial,'Map':street},null,{position:'topright'}).addTo(map);
+  map.on('baselayerchange',e=>ls.set('baseMap',e.name));
   marker=L.circleMarker([pin.lat,pin.lon],{radius:10,color:'#fff',weight:3,fillColor:'#ff6b4a',fillOpacity:1}).addTo(map);
   map.on('click',e=>setPin({lat:e.latlng.lat,lon:e.latlng.lng,src:'map'}))}
 $('#spotSel').onchange=async e=>{const v=e.target.value;
