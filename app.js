@@ -327,10 +327,16 @@ const sunCache=new Map();
 function sunTimes(c){if(sunCache.has(c.id))return sunCache.get(c.id);const mid=(c.t0+c.t1)/2,ev=(c.cond?.sol?.events||[]).filter(e=>e.k==='sun');
   const use=ev.length>=2?ev:solunar(mid,c.lat,c.lon).events.filter(e=>e.k==='sun');
   const near=n=>use.filter(e=>e.n===n).sort((p,q)=>Math.abs(p.t-mid)-Math.abs(q.t-mid))[0]?.t;const r={mid,ss:near('Sunset'),sr:near('Sunrise')};sunCache.set(c.id,r);return r}
-function lightBand(c){const{mid,ss,sr}=sunTimes(c);
-  if(ss){const d=(mid-ss)/H;if(d>=-3&&d<-2)return LIGHT[4];if(d>=-2&&d<-1)return LIGHT[5];if(d>=-1&&d<0)return LIGHT[6];if(d>=0&&d<1)return LIGHT[7];if(d>=1&&d<3)return LIGHT[8]}
-  if(sr){const d=(mid-sr)/H;if(d>=-2&&d<0)return LIGHT[1];if(d>=0&&d<2)return LIGHT[2]}
-  return sunAlt(mid,c.lat,c.lon)>0?LIGHT[3]:LIGHT[0]}
+const sunEvCache=new Map();
+function sunEv(c){if(sunEvCache.has(c.id))return sunEvCache.get(c.id);let ev=(c.cond?.sol?.events||[]).filter(e=>e.k==='sun');if(ev.length<2)ev=solunar((c.t0+c.t1)/2,c.lat,c.lon).events.filter(e=>e.k==='sun');sunEvCache.set(c.id,ev);return ev}
+function lightAt(c,x){const ev=sunEv(c),near=n=>ev.filter(e=>e.n===n).sort((p,q)=>Math.abs(p.t-x)-Math.abs(q.t-x))[0]?.t,ss=near('Sunset'),sr=near('Sunrise');
+  if(ss){const d=(x-ss)/H;if(d>=-3&&d<-2)return LIGHT[4];if(d>=-2&&d<-1)return LIGHT[5];if(d>=-1&&d<0)return LIGHT[6];if(d>=0&&d<1)return LIGHT[7];if(d>=1&&d<3)return LIGHT[8]}
+  if(sr){const d=(x-sr)/H;if(d>=-2&&d<0)return LIGHT[1];if(d>=0&&d<2)return LIGHT[2]}
+  return sunAlt(x,c.lat,c.lon)>0?LIGHT[3]:LIGHT[0]}
+/* share a trip across the bands it covers, by time spent in each (fish assumed spread evenly) */
+const shareCache=new Map();
+function share(c,key,fn){const id=c.id+key+c.updated;if(shareCache.has(id))return shareCache.get(id);const m=new Map(),step=5*MIN;let n=0;
+  for(let x=c.t0+step/2;x<c.t1;x+=step){const k=fn(x);if(k){m.set(k,(m.get(k)||0)+1);n++}}const r=n?[...m].map(([k,v])=>[k,v/n]):null;shareCache.set(id,r);return r}
 const throughSunset=c=>{const{ss}=sunTimes(c);return ss&&ss>=c.t0&&ss<=c.t1?'Yes':'No'};
 const RAIN=['Dry','1–5 mm','5–20 mm','Over 20 mm'];
 const rainB=r=>r==null?null:RAIN[r<1?0:r<5?1:r<20?2:3];
@@ -339,8 +345,8 @@ const windB=w=>WIND[w<5?0:w<10?1:w<15?2:w<20?3:w<30?4:5];
 const DIMS=[
  ['Method',c=>c.method||null,METHODS],
  ['Tide during the trip',c=>c.cond?.tide?.movement,['Incoming','Outgoing','Turned during trip']],
- ['Tide at the middle of the trip',c=>c.cond?.tide?.stage,['Low','Early incoming','Late incoming','High','Early outgoing','Late outgoing']],
- ['Light',lightBand,LIGHT],
+ ['Tide stage',c=>c.cond?.tide?.ex?share(c,'tide',x=>tideAt(c.cond.tide.ex,x)?.stage):null,['Low','Early incoming','Late incoming','High','Early outgoing','Late outgoing']],
+ ['Light',c=>share(c,'light',x=>lightAt(c,x)),LIGHT],
  ['Fished through sunset',c=>c.cond?throughSunset(c):null,['Yes','No']],
  ['Barometric pressure',null,null,[['Over the 24 h before',p24,['Falling','Steady','Rising']],['Over the 48 h before',c=>c.cond?.pres?.trend,['Falling','Steady','Rising']]]],
  ['Rain',null,null,[['In the 24 h before',c=>rainB(c.cond?.rain?.r24),RAIN],['In the 48 h before',c=>rainB(c.cond?.rain?.r48),RAIN],['During the trip',c=>rainB(c.cond?.rain?.trip),RAIN]]],
@@ -362,15 +368,15 @@ function trends(cs){
   const F=trips.reduce((a,c)=>a+n(c),0),Hs=trips.reduce((a,c)=>a+hrs(c),0);
   $('#trends').innerHTML=`<div class="seg" role="group" style="margin:12px 0"><button type="button" data-m="hour" aria-pressed="${trendMode==='hour'}">Per person per hour</button><button type="button" data-m="trip" aria-pressed="${trendMode==='trip'}">Per person per trip</button><button type="button" data-m="size" aria-pressed="${trendMode==='size'}">Snapper size</button></div>
    <p class="note">${trips.length} trips, ${Hs.toFixed(0)} fisherman-hours, ${F} ${esc(sp?sp.toLowerCase():'fish')}: ${(F/Hs).toFixed(2)} per person per hour overall. With only a few trips in a group, read these as hints.</p>`;
-  const block=(f,order)=>{const g=new Map();for(const c of trips){const k=f(c);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(c)}if(!g.size)return null;
+  const block=(f,order)=>{const g=new Map();for(const c of trips){let r=f(c);if(!r)continue;if(!Array.isArray(r))r=[[r,1]];for(const[k,fr]of r){if(!g.has(k))g.set(k,[]);g.get(k).push({c,fr})}}if(!g.size)return null;
     const keys=(order||[...g.keys()]).filter(k=>g.has(k));
-    const val=k=>{const a=g.get(k);if(trendMode==='size'){const z=a.filter(c=>c.snapSize&&c.counts?.Snapper);const w=z.reduce((s,c)=>s+c.counts.Snapper,0);return w?z.reduce((s,c)=>s+c.counts.Snapper*(c.snapSize[0]+c.snapSize[1])/2,0)/w:0}const fish=a.reduce((s,c)=>s+n(c),0);return trendMode==='hour'?fish/a.reduce((s,c)=>s+hrs(c),0):fish/a.reduce((s,c)=>s+(c.anglers||1),0)};
+    const val=k=>{const a=g.get(k);if(trendMode==='size'){const z=a.filter(({c})=>c.snapSize&&c.counts?.Snapper);const w=z.reduce((s,{c,fr})=>s+c.counts.Snapper*fr,0);return w?z.reduce((s,{c,fr})=>s+c.counts.Snapper*fr*(c.snapSize[0]+c.snapSize[1])/2,0)/w:0}const fish=a.reduce((s,{c,fr})=>s+n(c)*fr,0);return trendMode==='hour'?fish/a.reduce((s,{c,fr})=>s+hrs(c)*fr,0):fish/a.reduce((s,{c,fr})=>s+(c.anglers||1)*fr,0)};
     const mx=Math.max(...keys.map(val),0.01),top=keys.filter(k=>val(k)===mx&&val(k))[0];
     return{top,html:'<div class="bars">'+keys.map(k=>{const v=val(k),m=g.get(k).length;return`<div class="bar"><span>${esc(k)}</span><i style="width:${(trendMode==='size'?(v?Math.max(2,(v-30)/Math.max(mx-30,1)*100):0):v/mx*100).toFixed(1)}%;${v===mx&&v?'background:var(--acc)':''}"></i><span class="n">${trendMode==='size'?(v?v.toFixed(0)+' cm':'—'):v.toFixed(1)} · ${m} trip${m>1?'s':''}</span></div>`}).join('')+'</div>'}};
   $('#trends').innerHTML+=DIMS.filter(d=>!(d[0]==='Spot'&&spot)).map(([name,f,order,sub])=>{
     const parts=(sub||[[null,f,order]]).map(([lab,sf,so])=>({lab,b:block(sf,so)})).filter(p=>p.b);if(!parts.length)return'';
     const best=parts.find(p=>p.b.top),bestTxt=best?'Best: '+esc(best.b.top)+(sub?' ('+esc(best.lab.replace(/^(Over|In) the /,'').replace(' before',''))+')':''):'';
-    return`<details class="tr" data-name="${esc(name)}"${trendOpen.has(name)?' open':''}><summary><span>${name}</span><span class="note">${bestTxt}</span></summary>${parts.map(p=>(p.lab?`<p class="lab" style="margin:6px 0 4px">${esc(p.lab)}</p>`:'')+p.b.html).join('')}</details>`}).join('')}
+    return`<details class="tr" data-name="${esc(name)}"${trendOpen.has(name)?' open':''}><summary><span>${name}</span><span class="note">${bestTxt}</span></summary>${/^(Light|Tide stage)$/.test(name)?'<p class="note" style="margin:0 0 6px">Each trip is shared across the bands it covered, by time spent in each (fish assumed spread evenly through the trip).</p>':''}${parts.map(p=>(p.lab?`<p class="lab" style="margin:6px 0 4px">${esc(p.lab)}</p>`:'')+p.b.html).join('')}</details>`}).join('')}
 $('#trends').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){trendMode=m;render()}});
 $('#trends').addEventListener('toggle',e=>{const d=e.target;if(!d.dataset?.name)return;d.open?trendOpen.add(d.dataset.name):trendOpen.delete(d.dataset.name);ls.set('trendOpen',[...trendOpen])},true);
 $('#fSp').onchange=render;$('#fSpot').onchange=render;
