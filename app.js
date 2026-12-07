@@ -343,17 +343,17 @@ const rainB=r=>r==null?null:RAIN[r<1?0:r<5?1:r<20?2:3];
 const WIND=['Under 5 km/h','5–10 km/h','10–15 km/h','15–20 km/h','20–30 km/h','Over 30 km/h'];
 const windB=w=>WIND[w<5?0:w<10?1:w<15?2:w<20?3:w<30?4:5];
 const DIMS=[
- ['Method',c=>c.method||null,METHODS],
  ['Tide during the trip',c=>c.cond?.tide?.movement,['Incoming','Outgoing','Turned during trip']],
  ['Tide stage',c=>c.cond?.tide?.ex?share(c,'tide',x=>tideAt(c.cond.tide.ex,x)?.stage):null,['Low','Early incoming','Late incoming','High','Early outgoing','Late outgoing']],
+ ['Wind direction',c=>c.cond?.wx&&c.cond.wx.wind>=5?compass(c.cond.wx.dir):null,["N","NE","E","SE","S","SW","W","NW"]],
+ ['Wind strength',c=>c.cond?.wx?windB(c.cond.wx.wind):null,WIND],
+ ['Moon phase',c=>c.cond?.sol?.phaseName,PHASES],
+ ['Solunar period fished',c=>c.cond?.sol?.period,['Major','Minor','None']],
  ['Light',c=>share(c,'light',x=>lightAt(c,x)),LIGHT],
  ['Fished through sunset',c=>c.cond?throughSunset(c):null,['Yes','No']],
  ['Barometric pressure',null,null,[['Over the 24 h before',p24,['Falling','Steady','Rising']],['Over the 48 h before',c=>c.cond?.pres?.trend,['Falling','Steady','Rising']]]],
  ['Rain',null,null,[['In the 24 h before',c=>rainB(c.cond?.rain?.r24),RAIN],['In the 48 h before',c=>rainB(c.cond?.rain?.r48),RAIN],['During the trip',c=>rainB(c.cond?.rain?.trip),RAIN]]],
- ['Wind strength',c=>c.cond?.wx?windB(c.cond.wx.wind):null,WIND],
- ['Wind direction',c=>c.cond?.wx&&c.cond.wx.wind>=5?compass(c.cond.wx.dir):null,["N","NE","E","SE","S","SW","W","NW"]],
- ['Solunar period fished',c=>c.cond?.sol?.period,['Major','Minor','None']],
- ['Moon phase',c=>c.cond?.sol?.phaseName,PHASES],
+ ['Method',c=>c.method||null,METHODS],
  ['Spot',c=>c.spot||null,null],
  ['Month',c=>new Date(c.t0).toLocaleDateString([],{month:'short'}),null]];
 const trendOpen=new Set(ls.get('trendOpen')||[]);
