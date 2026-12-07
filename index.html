@@ -152,6 +152,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     </details>
     <button class="pri" type="submit">Save trip</button>
     <div class="status" id="saveMsg" hidden></div>
+    <button type="button" class="gofish" style="width:100%;margin-top:10px">🐟 Record a good fish for the leaderboard</button>
   </form>
 </section>
 
@@ -178,9 +179,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
   </div>
 </section>
 
-<section class="view" id="v-board">
+<section class="view" id="v-fish">
   <form class="card" id="bfForm" autocomplete="off">
-    <h2>Record a good fish</h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Record a good fish</h2><button type="button" class="sm" id="bfBack">‹ Back</button></div>
     <p class="note" style="margin-top:0">Only for the ones worth bragging about. Goes on the leaderboard.</p>
     <label>Who caught it</label>
     <div class="seg" id="bfWho"></div>
@@ -199,7 +200,13 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <button class="pri" type="submit">Save fish</button>
     <div class="status" id="bfMsg" hidden></div>
   </form>
+  <div class="card"><h2>Anglers</h2><div id="anglers2"></div></div>
+</section>
+
+<section class="view" id="v-board">
   <div class="card"><h2>Leaderboard</h2>
+    <button type="button" class="pri gofish" style="margin:0 0 6px">🐟 Record a good fish</button>
+    <div class="status" id="lbMsg" hidden></div>
     <div class="seg" id="lbMode"><button type="button" class="sm" data-lb="month">Month</button><button type="button" class="sm" data-lb="year">Year</button></div>
     <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="sm" data-step="-1" aria-label="Previous">‹</button><strong id="lbPeriod" style="font:700 22px 'Barlow Condensed'"></strong><button type="button" class="sm" data-step="1" aria-label="Next">›</button></div>
     <label for="lbSp">Fish</label><select id="lbSp"></select>
@@ -207,7 +214,6 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <h3>Fish recorded</h3>
     <div id="lbList"></div>
   </div>
-  <div class="card"><h2>Anglers</h2><div id="anglers2"></div></div>
 </section>
 </main>
 

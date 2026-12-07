@@ -394,6 +394,10 @@ $('#trends').addEventListener('toggle',e=>{const d=e.target;if(!d.dataset?.name)
 $('#fSp').onchange=render;$('#fSpot').onchange=render;
 
 /* ---------- leaderboard: individual good fish ---------- */
+let lastTab='log';
+function openFish(){bfRender();document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-fish'));$('#bfMsg').hidden=true;scrollTo(0,0)}
+function closeFish(to){document.querySelector(`.tab[data-v="${to||lastTab}"]`).click()}
+document.querySelectorAll('.gofish').forEach(b=>b.onclick=openFish);
 const BF_SP=['Snapper','Trevally','Kahawai','Kingfish','Gurnard','John Dory','Other'];
 let bigFish=ls.get('bigFish')||[],fishers=ls.get('fishers')||[],bfWho=ls.get('bfWho')||'',bfSp=ls.get('bfSp')||'Snapper',lbMode='month',lbOff=0;
 const saveBig=()=>ls.set('bigFish',bigFish);
@@ -418,6 +422,7 @@ $('#bfForm').addEventListener('click',e=>{const t=e.target.closest('button');if(
   if(t.dataset.sp2){bfSp=t.dataset.sp2;ls.set('bfSp',bfSp);bfRender();return}});
 function bfAddName(){const n=$('#bfNew').value.trim();if(!n)return;if(!fishers.some(x=>x.toLowerCase()===n.toLowerCase()))fishers.push(n);ls.set('fishers',fishers);bfWho=fishers.find(x=>x.toLowerCase()===n.toLowerCase());ls.set('bfWho',bfWho);$('#bfNew').value='';$('#bfNewRow').hidden=true;bfRender()}
 $('#bfAdd').onclick=bfAddName;
+$('#bfBack').onclick=()=>closeFish();
 $('#bfPh').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{bfPhoto=await shrink(f,1280)}catch{$('#bfMsg').hidden=false;$('#bfMsg').textContent='That photo could not be read.'}e.target.value='';bfRender()};
 $('#bfPhPrev').onclick=e=>{if(e.target.id==='bfPhRm'){bfPhoto=null;bfRender()}};
 $('#anglers2').onchange=async e=>{const n=e.target.dataset.avp,f=e.target.files?.[0];if(!n||!f)return;try{await photoPut('a:'+n,await shrink(f,240,true))}catch{}bfRender();lbRender()};
@@ -428,7 +433,7 @@ $('#bfForm').addEventListener('submit',e=>{e.preventDefault();const m=$('#bfMsg'
   if(!bfWho){m.textContent='Pick who caught it first.';return}
   const kg=parseFloat($('#bfKg').value),f={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),who:bfWho,sp:bfSp,cm:+$('#bfLen').value,kg:kg>0?+kg.toFixed(2):null,date:$('#bfDate').value||localDay(Date.now()),spot:$('#bfSpot').value};
   bigFish.push(f);saveBig();$('#bfKg').value='';if(bfPhoto){f.photo=1;saveBig();photoPut('f:'+f.id,bfPhoto);bfPhoto=null}bfRender();
-  m.textContent=`Saved: ${f.who}, ${f.cm} cm ${f.sp.toLowerCase()}${f.kg?`, ${f.kg} kg`:''}.`;lbMode='month';lbOff=0;lbRender()});
+  m.textContent=`Saved: ${f.who}, ${f.cm} cm ${f.sp.toLowerCase()}${f.kg?`, ${f.kg} kg`:''}.`;lbMode='month';lbOff=0;lbRender();setTimeout(()=>{closeFish('board');const m2=$('#lbMsg');m2.hidden=false;m2.textContent=m.textContent},700)});
 function lbRange(){const d=new Date();if(lbMode==='year'){const y=d.getFullYear()+lbOff;return{a:`${y}-01-01`,b:`${y+1}-01-01`,name:String(y)}}
   const s=new Date(d.getFullYear(),d.getMonth()+lbOff,1),e=new Date(s.getFullYear(),s.getMonth()+1,1);return{a:localDay(s),b:localDay(e),name:s.toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}}
 const bfDay=d=>new Date(dayStart(d)).toLocaleDateString('en-NZ',{day:'numeric',month:'short'});
@@ -468,7 +473,7 @@ $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   $('#bkMsg').textContent=`Imported ${n} trips and ${nf} recorded fish.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Fishing Journal backup.'}};
 
 /* ---------- wiring ---------- */
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}if(b.dataset.v==='board'){bfRender();lbRender()}});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}if(b.dataset.v==='board'){bfRender();lbRender()}lastTab=b.dataset.v;$('#lbMsg').hidden=true});
 $('#form').addEventListener('submit',e=>{e.preventDefault();save()});
 $('#refresh').onclick=refreshNow;
 const ro=new ResizeObserver(()=>{drawNow();drawDay()});ro.observe($('#tideSvg'));
