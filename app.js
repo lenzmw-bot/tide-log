@@ -131,7 +131,7 @@ const fDur=ms=>{const m=Math.round(Math.abs(ms)/MIN);return((m>=60?Math.floor(m/
 const sgn=v=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1);
 const compass=d=>["N","NE","E","SE","S","SW","W","NW"][Math.round(d/45)%8];
 const total=c=>Object.values(c.counts||{}).reduce((a,b)=>a+b,0);
-const countTxt=c=>{const e=Object.entries(c.counts||{}).filter(([,n])=>n>0);return e.length?e.map(([s,n])=>`${n} ${s.toLowerCase()}`).join(', '):'No fish'};
+const countTxt=c=>{const e=Object.entries(c.counts||{}).filter(([,n])=>n>0);return e.length?e.map(([s,n])=>`${n} ${s.toLowerCase()}${s==='Snapper'&&c.snapSize?` (${c.snapSize[0]===c.snapSize[1]?c.snapSize[0]:c.snapSize.join('–')} cm)`:''}`).join(', '):'No fish'};
 function chips(c){const x=c.cond||{},o=[];
   if(x.tide)o.push([x.tide.movement==='Turned during trip'?'Tide turned ('+x.tide.turns.map(e=>e.k.toLowerCase()).join(', ')+')':x.tide.state+' tide',0]);
   if(x.sol)o.push([x.sol.phaseName,0],[x.sol.period==='None'?'No solunar period':x.sol.period+' period',x.sol.period!=='None'],[x.sol.light,/Dawn|Dusk/.test(x.sol.light)]);
@@ -234,7 +234,10 @@ function fishList(){return[...MAIN_FISH,...extra]}
 function renderFish(counts={}){const keep={};document.querySelectorAll('.fish input').forEach(i=>keep[i.dataset.sp]=+i.value);const c={...keep,...counts};
   $('#fishRows').innerHTML=fishList().map(sp=>`<div class="fish"><span>${esc(sp)}${extra.includes(sp)?` <button type="button" class="sm" data-rm="${esc(sp)}" aria-label="Remove ${esc(sp)}" style="min-height:32px;padding:0 8px">×</button>`:''}</span><input type="range" min="0" max="15" step="1" value="${c[sp]||0}" data-sp="${esc(sp)}" aria-label="${esc(sp)} caught"><b>${c[sp]||0}</b></div>`).join('');
   $('#addSp').innerHTML='<option value="">+ Add another fish</option>'+MORE_FISH.filter(s=>!extra.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}
-$('#fishRows').addEventListener('input',e=>{if(e.target.dataset.sp)e.target.nextElementSibling.textContent=e.target.value});
+$('#fishRows').addEventListener('input',e=>{if(e.target.dataset.sp){e.target.nextElementSibling.textContent=e.target.value;if(e.target.dataset.sp==='Snapper')snapShow()}});
+function snapVals(){let a=+$('#s0').value,b=+$('#s1').value;return a>b?[b,a]:[a,b]}
+function snapShow(){const n=+(document.querySelector('.fish input[data-sp="Snapper"]')?.value||0);$('#snapBox').hidden=!n;const[a,b]=snapVals();$('#snapTxt').textContent=n===1||a===b?`${a} cm`:`${a}–${b} cm`;const f=$('#snapDual i');f.style.left=`calc(15px + (100% - 30px) * ${(a-30)/40})`;f.style.width=`calc((100% - 30px) * ${(b-a)/40})`}
+['s0','s1'].forEach(id=>$('#'+id).addEventListener('input',snapShow));
 $('#fishRows').addEventListener('click',e=>{const sp=e.target.dataset.rm;if(!sp)return;extra=extra.filter(x=>x!==sp);ls.set('extraFish',extra);renderFish()});
 $('#addSp').onchange=e=>{const sp=e.target.value;if(sp&&!extra.includes(sp)){extra.push(sp);ls.set('extraFish',extra)}renderFish()};
 
@@ -244,12 +247,12 @@ async function save(){
   if(pin.src==='gps'){const g=await locate();if(g){pin.lat=g.lat;pin.lon=g.lon}}
   const counts={};document.querySelectorAll('.fish input').forEach(i=>{if(+i.value)counts[i.dataset.sp]=+i.value});
   const sp=pin.src==='spot'?spotById(pin.spotId):nearSpot(pin.lat,pin.lon);
-  const c={id:editing||'t'+t0.toString(36)+Math.random().toString(36).slice(2,6),date:$('#date').value,t0,t1,lat:+pin.lat.toFixed(5),lon:+pin.lon.toFixed(5),spot:sp?.name||'',counts,anglers:+$('#anglers').value,method:METHODS[+$('#method').value],notes:$('#notes').value.trim(),status:'pending'};
+  const c={id:editing||'t'+t0.toString(36)+Math.random().toString(36).slice(2,6),date:$('#date').value,t0,t1,lat:+pin.lat.toFixed(5),lon:+pin.lon.toFixed(5),spot:sp?.name||'',counts,snapSize:counts.Snapper?snapVals():null,anglers:+$('#anglers').value,method:METHODS[+$('#method').value],notes:$('#notes').value.trim(),status:'pending'};
   ls.set('lastAnglers',c.anglers);ls.set('lastMethod',+$('#method').value);
   ls.set('lastDur',Math.round((t1-t0)/Q));
   msg.textContent='Saved. Adding tide, moon and pressure…';await putLocal(c);await fill(c);
   msg.textContent=c.status==='ok'?`Saved ${fD(t0)}: ${countTxt(c).toLowerCase()} in ${fDur(t1-t0)}. ${c.cond.tide.movement==='Turned during trip'?'Tide turned':c.cond.tide.state+' tide'}, ${c.cond.sol.phaseName.toLowerCase()}, pressure ${c.cond.pres.trend.toLowerCase()}.`:'Saved. Some conditions could not be fetched (no signal?). They will be added next time the app is online.';
-  editing=null;$('#form .pri').textContent='Save trip';$('#notes').value='';document.querySelectorAll('.fish input').forEach(i=>{i.value=0;i.nextElementSibling.textContent=0});render()}
+  editing=null;$('#form .pri').textContent='Save trip';$('#notes').value='';document.querySelectorAll('.fish input[data-sp]').forEach(i=>{i.value=0;i.nextElementSibling.textContent=0});snapShow();render()}
 async function fill(c){try{c.cond=await conditions(c.t0,c.t1,c.lat,c.lon);c.status=c.cond.errors.length?'partial':'ok'}catch{c.status='pending'}await putLocal(c)}
 async function retryPending(){if(!navigator.onLine)return;const p=(await all()).filter(c=>c.status!=='ok');for(const c of p)await fill(c);if(p.length)render()}
 
@@ -278,7 +281,7 @@ $('#list').addEventListener('click',async e=>{const row=e.target.closest('.catch
   if(act==='edit'){editing=c.id;const s=dayStart(c.date);$('#t0').value=Math.round((c.t0-s)/Q);$('#t1').value=Math.round((c.t1-s)/Q);
     for(const sp of Object.keys(c.counts))if(!fishList().includes(sp)){extra.push(sp);ls.set('extraFish',extra)}
     document.querySelectorAll('.fish input').forEach(i=>i.value=0);renderFish(Object.fromEntries(fishList().map(sp=>[sp,c.counts[sp]||0])));
-    setRange('anglers',c.anglers||1);setRange('method',Math.max(0,METHODS.indexOf(c.method)));$('#notes').value=c.notes||'';const sp=spots.find(s=>s.name===c.spot);setPin(sp?{lat:sp.lat,lon:sp.lon,src:'spot',spotId:sp.id}:{lat:c.lat,lon:c.lon,src:'map'},true);
+    setRange('anglers',c.anglers||1);if(c.snapSize){$('#s0').value=c.snapSize[0];$('#s1').value=c.snapSize[1]}snapShow();setRange('method',Math.max(0,METHODS.indexOf(c.method)));$('#notes').value=c.notes||'';const sp=spots.find(s=>s.name===c.spot);setPin(sp?{lat:sp.lat,lon:sp.lon,src:'spot',spotId:sp.id}:{lat:c.lat,lon:c.lon,src:'map'},true);
     setDate(c.date,true);$('#form .pri').textContent='Save changes';$('#saveMsg').hidden=false;$('#saveMsg').textContent=`Editing the trip on ${fD(c.t0)}.`;
     document.querySelector('.tab[data-v=log]').click();$('#form').scrollIntoView();return}
   row.classList.toggle('open');
@@ -307,13 +310,13 @@ function trends(cs){
   const n=c=>sp?(c.counts?.[sp]||0):total(c),hrs=c=>(c.t1-c.t0)/H*(c.anglers||1);
   if(trips.length<1){$('#trends').innerHTML='<p class="note">Trends appear once you have logged a few trips. Log the blank days too, so the numbers stay honest.</p>';return}
   const F=trips.reduce((a,c)=>a+n(c),0),Hs=trips.reduce((a,c)=>a+hrs(c),0);
-  $('#trends').innerHTML=`<div class="seg" role="group" style="margin:12px 0"><button type="button" data-m="hour" aria-pressed="${trendMode==='hour'}">Per person per hour</button><button type="button" data-m="trip" aria-pressed="${trendMode==='trip'}">Per person per trip</button></div>
+  $('#trends').innerHTML=`<div class="seg" role="group" style="margin:12px 0"><button type="button" data-m="hour" aria-pressed="${trendMode==='hour'}">Per person per hour</button><button type="button" data-m="trip" aria-pressed="${trendMode==='trip'}">Per person per trip</button><button type="button" data-m="size" aria-pressed="${trendMode==='size'}">Snapper size</button></div>
    <p class="note">${trips.length} trips, ${Hs.toFixed(0)} fisherman-hours, ${F} ${esc(sp?sp.toLowerCase():'fish')}: ${(F/Hs).toFixed(2)} per person per hour overall. With only a few trips in a group, read these as hints.</p>`+
   DIMS.filter(d=>!(d[0]==='Spot'&&spot)).map(([name,f,order])=>{const g=new Map();for(const c of trips){const k=f(c);if(!k)continue;if(!g.has(k))g.set(k,[]);g.get(k).push(c)}if(!g.size)return'';
     const keys=(order||[...g.keys()]).filter(k=>g.has(k));
-    const val=k=>{const a=g.get(k);const fish=a.reduce((s,c)=>s+n(c),0);return trendMode==='hour'?fish/a.reduce((s,c)=>s+hrs(c),0):fish/a.reduce((s,c)=>s+(c.anglers||1),0)};
+    const val=k=>{const a=g.get(k);if(trendMode==='size'){const z=a.filter(c=>c.snapSize&&c.counts?.Snapper);const w=z.reduce((s,c)=>s+c.counts.Snapper,0);return w?z.reduce((s,c)=>s+c.counts.Snapper*(c.snapSize[0]+c.snapSize[1])/2,0)/w:0}const fish=a.reduce((s,c)=>s+n(c),0);return trendMode==='hour'?fish/a.reduce((s,c)=>s+hrs(c),0):fish/a.reduce((s,c)=>s+(c.anglers||1),0)};
     const mx=Math.max(...keys.map(val),0.01);
-    return`<h3>${name}</h3><div class="bars">`+keys.map(k=>{const v=val(k),m=g.get(k).length;return`<div class="bar"><span>${esc(k)}</span><i style="width:${(v/mx*100).toFixed(1)}%;${v===mx&&v?'background:var(--acc)':''}"></i><span class="n">${v.toFixed(1)} · ${m} trip${m>1?'s':''}</span></div>`}).join('')+'</div>'}).join('')}
+    return`<h3>${name}</h3><div class="bars">`+keys.map(k=>{const v=val(k),m=g.get(k).length;return`<div class="bar"><span>${esc(k)}</span><i style="width:${(trendMode==='size'?(v?Math.max(2,(v-30)/Math.max(mx-30,1)*100):0):v/mx*100).toFixed(1)}%;${v===mx&&v?'background:var(--acc)':''}"></i><span class="n">${trendMode==='size'?(v?v.toFixed(0)+' cm':'—'):v.toFixed(1)} · ${m} trip${m>1?'s':''}</span></div>`}).join('')+'</div>'}).join('')}
 $('#trends').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){trendMode=m;render()}});
 $('#fSp').onchange=render;$('#fSpot').onchange=render;
 
@@ -321,9 +324,9 @@ $('#fSp').onchange=render;$('#fSpot').onchange=render;
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
 $('#expJson').onclick=async()=>{const cs=await all();download(`tide-log-${localDay(Date.now())}.json`,JSON.stringify({app:'tidelog',v:2,spots,trips:cs}),'application/json');$('#bkMsg').textContent=`Exported ${cs.length} trips.`};
 $('#expCsv').onclick=async()=>{const cs=(await all()).sort((a,b)=>a.t0-b.t0),sps=[...new Set([...MAIN_FISH,...cs.flatMap(c=>Object.keys(c.counts||{}))])];
-  const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_3h','pressure_trend','wind_kmh','wind_dir','air_c','notes'];
+  const cols=['date','start','finish','hours','spot','lat','lon',...sps.map(s=>s.toLowerCase()),'snapper_min_cm','snapper_max_cm','fishermen','method','total_fish','fish_per_person_hour','tide_during','tide_mid_stage','tide_start_m','tide_end_m','tide_source','solunar','major_min','minor_min','moon_phase','moon_lit_pct','light','pressure_hpa','pressure_48h','pressure_3h','pressure_trend','wind_kmh','wind_dir','air_c','notes'];
   const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;
-  const rows=cs.map(c=>{const x=c.cond||{},h=(c.t1-c.t0)/H;return[c.date,new Date(c.t0).toTimeString().slice(0,5),new Date(c.t1).toTimeString().slice(0,5),h.toFixed(2),c.spot,c.lat,c.lon,...sps.map(s=>c.counts?.[s]||0),c.anglers||1,c.method||'',total(c),(total(c)/h/(c.anglers||1)).toFixed(2),x.tide?.movement,x.tide?.stage,x.tide?.start?.h,x.tide?.end?.h,x.tide?.src,x.sol?.period,x.sol?.majMin,x.sol?.minMin,x.sol?.phaseName,x.sol?.illum,x.sol?.light,x.pres?.now,x.pres?.d48,x.pres?.d3,x.pres?.trend,x.wx?.wind,x.wx?compass(x.wx.dir):'',x.wx?.temp,c.notes].map(q).join(',')});
+  const rows=cs.map(c=>{const x=c.cond||{},h=(c.t1-c.t0)/H;return[c.date,new Date(c.t0).toTimeString().slice(0,5),new Date(c.t1).toTimeString().slice(0,5),h.toFixed(2),c.spot,c.lat,c.lon,...sps.map(s=>c.counts?.[s]||0),c.snapSize?.[0],c.snapSize?.[1],c.anglers||1,c.method||'',total(c),(total(c)/h/(c.anglers||1)).toFixed(2),x.tide?.movement,x.tide?.stage,x.tide?.start?.h,x.tide?.end?.h,x.tide?.src,x.sol?.period,x.sol?.majMin,x.sol?.minMin,x.sol?.phaseName,x.sol?.illum,x.sol?.light,x.pres?.now,x.pres?.d48,x.pres?.d3,x.pres?.trend,x.wx?.wind,x.wx?compass(x.wx.dir):'',x.wx?.temp,c.notes].map(q).join(',')});
   download('tide-log-trips.csv',[cols.join(','),...rows].join('\n'),'text/csv')};
 $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
   for(const s of j.spots||[])if(!spots.some(x=>x.id===s.id))spots.push(s);saveSpots();
@@ -338,7 +341,7 @@ const ro=new ResizeObserver(()=>{drawNow();drawDay()});ro.observe($('#tideSvg'))
 addEventListener('online',retryPending);
 ports().then(ps=>{$('#tideFiles').textContent=ps.length?'Tide tables loaded: '+ps.filter(p=>Object.keys(p.files||{}).length).map(p=>p.name+' '+Object.keys(p.files).join(', ')).join('; ')+'.':'No LINZ tide tables found; using the Open-Meteo model.'});
 window.TideLog={conditions,solunar,parseLinz,tideAt,tideExtremes,extremes,nzToUtc,putLocal,all,render,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()}};
-initMap();renderSpotSel();renderFish();setRange('anglers',ls.get('lastAnglers')||2);setRange('method',ls.get('lastMethod')??2);setDate(localDay(Date.now()));
+initMap();renderSpotSel();renderFish();setRange('anglers',ls.get('lastAnglers')||2);setRange('method',ls.get('lastMethod')??2);snapShow();setDate(localDay(Date.now()));
 {const tb=document.querySelector(`.tab[data-v="${location.hash.slice(1)}"]`);if(tb)tb.click()}
 $('#where').textContent=pinLabel();
 if(pin.src==='gps')locate().then(g=>{if(g)setPin({lat:g.lat,lon:g.lon,src:'gps'},true);else refreshNow()});else refreshNow();
