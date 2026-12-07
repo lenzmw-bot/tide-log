@@ -7,7 +7,8 @@ const METHODS=['Soft baits','Jigs','Bait'];
 const MAIN_FISH=["Snapper","Trevally","Kahawai"];
 const MORE_FISH=["Gurnard","John Dory","Kingfish","Tarakihi","Flounder","Parore","Mullet","Shark","Other"];
 const DEFAULT_PIN={lat:-35.8366,lon:174.4889}; // Marsden Point
-const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}if(SYNC_KEYS.includes(k))window.FJsyncSoon?.()}};
+const SYNC_KEYS=['spots','boats','fishers','bigFish'];
 
 /* ---------- storage ---------- */
 let dbp=null;
@@ -15,14 +16,14 @@ function idb(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexed
 const mem=new Map();
 /* photos: data URLs keyed 'a:<angler>' (profile) or 'f:<fish id>' (fish on the board); kept in memory too */
 const PH=new Map();
-async function photoPut(id,data){PH.set(id,data);try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').put({id,data});t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{}}
-async function photoDel(id){PH.delete(id);try{const d=await idb();await new Promise(res=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').delete(id);t.oncomplete=res})}catch{}}
+async function photoPut(id,data,raw){PH.set(id,data);if(!raw)window.FJsyncMark?.('photo',id,data);try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').put({id,data});t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{}}
+async function photoDel(id,raw){PH.delete(id);if(!raw)window.FJsyncMark?.('photo',id,null);try{const d=await idb();await new Promise(res=>{const t=d.transaction('photos','readwrite');t.objectStore('photos').delete(id);t.oncomplete=res})}catch{}}
 async function photoLoad(){try{const d=await idb();const rs=await new Promise(res=>{const r=d.transaction('photos').objectStore('photos').getAll();r.onsuccess=()=>res(r.result)});for(const x of rs)PH.set(x.id,x.data)}catch{}}
 function shrink(file,max,square){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight,sx=0,sy=0,sw=w,sh=h;
   if(square){const m=Math.min(w,h);sx=(w-m)/2;sy=(h-m)/2;sw=sh=m;w=h=Math.min(max,m)}else{const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k)}
-  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.82))};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad image'))};im.src=u})}
-async function putLocal(c){c.updated=Date.now();try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').put(c);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{mem.set(c.id,c)}}
-async function delLocal(id){try{const d=await idb();await new Promise(res=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').delete(id);t.oncomplete=res})}catch{mem.delete(id)}}
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad image'))};im.src=u})}
+async function putLocal(c,raw){if(!raw){c.updated=Date.now();window.FJsyncMark?.('trip',c.id,c)}try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').put(c);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch{mem.set(c.id,c)}}
+async function delLocal(id,raw){if(!raw)window.FJsyncMark?.('trip',id,null);try{const d=await idb();await new Promise(res=>{const t=d.transaction('trips','readwrite');t.objectStore('trips').delete(id);t.oncomplete=res})}catch{mem.delete(id)}}
 async function all(){try{const d=await idb();return await new Promise(res=>{const r=d.transaction('trips').objectStore('trips').getAll();r.onsuccess=()=>res(r.result)})}catch{return[...mem.values()]}}
 
 /* ---------- astronomy (after SunCalc, V. Agafonkin, BSD-2) ---------- */
@@ -444,7 +445,7 @@ $('#bfForm').addEventListener('click',e=>{const t=e.target.closest('button');if(
 function bfAddName(){setTimeout(crewRender);const n=$('#bfNew').value.trim();if(!n)return;if(!fishers.some(x=>x.toLowerCase()===n.toLowerCase()))fishers.push(n);ls.set('fishers',fishers);bfWho=fishers.find(x=>x.toLowerCase()===n.toLowerCase());ls.set('bfWho',bfWho);$('#bfNew').value='';$('#bfNewRow').hidden=true;bfRender()}
 $('#bfAdd').onclick=bfAddName;
 $('#bfBack').onclick=()=>closeFish();
-$('#bfPh').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{bfPhoto=await shrink(f,1280)}catch{$('#bfMsg').hidden=false;$('#bfMsg').textContent='That photo could not be read.'}e.target.value='';bfRender()};
+$('#bfPh').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{bfPhoto=await shrink(f,900)}catch{$('#bfMsg').hidden=false;$('#bfMsg').textContent='That photo could not be read.'}e.target.value='';bfRender()};
 $('#bfPhPrev').onclick=e=>{if(e.target.id==='bfPhRm'){bfPhoto=null;bfRender()}};
 $('#anglers2').onchange=async e=>{const n=e.target.dataset.avp,f=e.target.files?.[0];if(!n||!f)return;try{await photoPut('a:'+n,await shrink(f,240,true))}catch{}bfRender();lbRender();crewRender()};
 $('#boats2').onclick=e=>{const n=e.target.dataset.rmb;if(!n)return;if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again';return}boats=boats.filter(b=>b.name!==n);saveBoats();crewRender()};
@@ -494,6 +495,67 @@ $('#imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   for(const w of j.fishers||[])if(!fishers.includes(w))fishers.push(w);for(const b of j.boats||[])if(b.name&&!boats.some(x=>x.name===b.name))boats.push(b);saveBoats();crewRender();for(const[k,v]of Object.entries(j.photos||{}))if(!PH.has(k)&&/^data:image\//.test(v))await photoPut(k,v);ls.set('fishers',fishers);bfRender();lbRender();
   $('#bkMsg').textContent=`Imported ${n} trips and ${nf} recorded fish.`;renderSpotSel();render()}catch{$('#bkMsg').textContent='That file could not be read as a Fishing Journal backup.'}};
 
+/* ---------- shared journal: Firebase Firestore on the free Spark plan ----------
+   Everything stays on the phone as before; when a journal is joined, each trip, spot, boat, angler,
+   recorded fish and photo is also one Firestore doc in journals/<id>/items. Last write wins per item. */
+const FB=window.FJ_FIREBASE||null,FB_BASE=window.FJ_FB_BASE||'https://www.gstatic.com/firebasejs/13.4.0/';
+const SY={jid:ls.get('journalId')||'',state:'off',seen:ls.get('syncSeen')||{},F:null,db:null,unsub:null,last:0,err:'',first:false};
+const hsh=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)};
+const dkey=(k,id)=>k+'~'+encodeURIComponent(id).replace(/\./g,'%2E');
+let seenT=0;const saveSeen=()=>{clearTimeout(seenT);seenT=setTimeout(()=>ls.set('syncSeen',SY.seen),300)};
+function shrinkData(u,max){return fetch(u).then(r=>r.blob()).then(b=>shrink(b,max))}
+async function syncMark(k,id,obj){if(!SY.db||!SY.jid)return;const key=dkey(k,id);
+  if(k==='photo'&&obj&&obj.length>350000){try{obj=await shrinkData(obj,id.startsWith('a:')?240:900)}catch{return}}
+  const j=obj==null?'':JSON.stringify(obj),h=obj==null?'x':hsh(j);if(SY.seen[key]===h)return;SY.seen[key]=h;saveSeen();
+  SY.F.setDoc(SY.F.doc(SY.db,'journals',SY.jid,'items',key),{k,id,j,del:obj==null,t:Date.now()}).catch(e=>{delete SY.seen[key];saveSeen();SY.err=e.code||e.message;syncUI()})}
+const arrKinds=()=>({spot:[spots,x=>x.id],boat:[boats,x=>x.name],angler:[fishers,x=>x],fish:[bigFish,x=>x.id]});
+function syncArrays(){if(!SY.db)return;for(const[k,[arr,idf]]of Object.entries(arrKinds())){const have=new Set();
+  for(const x of arr){const id=idf(x);have.add(dkey(k,id));syncMark(k,id,x)}
+  for(const key of Object.keys(SY.seen))if(key.startsWith(k+'~')&&!have.has(key)&&SY.seen[key]!=='x')syncMark(k,decodeURIComponent(key.slice(k.length+1)),null)}}
+let soonT=0;window.FJsyncSoon=()=>{clearTimeout(soonT);soonT=setTimeout(syncArrays,800)};
+window.FJsyncMark=(k,id,obj)=>{syncMark(k,id,obj)};
+async function syncAll(){syncArrays();for(const c of await all())syncMark('trip',c.id,c);for(const[id,d]of PH)syncMark('photo',id,d)}
+let reT=0;function rerender(){clearTimeout(reT);reT=setTimeout(()=>{renderSpotSel();crewRender();bfRender();lbRender();render();$('#where').textContent=pinLabel()},250)}
+async function applyRemote(d){const key=dkey(d.k,d.id),h=d.del?'x':hsh(d.j);if(SY.seen[key]===h)return false;
+  const o=d.del?null:JSON.parse(d.j),put=(arr,idf)=>{const i=arr.findIndex(x=>idf(x)===d.id);if(o==null){if(i>=0)arr.splice(i,1)}else if(i>=0)arr[i]=o;else arr.push(o)};
+  if(d.k==='trip'){const loc=(await all()).find(c=>c.id===d.id);if(loc&&(loc.updated||0)>d.t)return false;if(o)await putLocal(o,true);else await delLocal(d.id,true)}
+  else if(d.k==='photo'){if(o)await photoPut(d.id,o,true);else await photoDel(d.id,true)}
+  else{const[arr,idf]=arrKinds()[d.k]||[];if(!arr)return false;put(arr,idf);
+    const lk={spot:'spots',boat:'boats',angler:'fishers',fish:'bigFish'}[d.k];try{localStorage.setItem(lk,JSON.stringify(arr))}catch{}}
+  SY.seen[key]=h;return true}
+async function syncStart(){if(!SY.jid){syncUI();return}if(!FB){SY.state='nocfg';syncUI();return}
+  SY.state='connecting';SY.err='';syncUI();
+  try{const[A,Au,F]=await Promise.all(['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(f=>import(FB_BASE+f)));
+    const app=A.getApps().length?A.getApp():A.initializeApp(FB),auth=Au.getAuth(app);
+    let db;try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch{db=F.getFirestore(app)}
+    if(window.FJ_EMU&&!SY.emu){SY.emu=1;Au.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});F.connectFirestoreEmulator(db,'127.0.0.1',8085)}
+    if(!auth.currentUser)await Au.signInAnonymously(auth);
+    SY.F=F;SY.db=db;SY.first=false;
+    SY.unsub=F.onSnapshot(F.collection(db,'journals',SY.jid,'items'),async snap=>{let n=0;
+        for(const ch of snap.docChanges()){if(ch.type==='removed'||ch.doc.metadata.hasPendingWrites)continue;try{if(await applyRemote(ch.doc.data()))n++}catch(e){console.log('sync apply',e.message)}}
+        saveSeen();if(n)rerender();SY.state=snap.metadata.fromCache?'cached':'on';if(!snap.metadata.fromCache)SY.last=Date.now();syncUI();
+        if(!SY.first){SY.first=true;syncAll()}},
+      e=>{SY.state='error';SY.err=e.code||e.message;syncUI()});
+  }catch(e){SY.state='error';SY.err=navigator.onLine?(e.code||e.message):'offline';syncUI()}}
+function syncStop(){SY.unsub?.();SY.unsub=null;SY.db=null;SY.jid='';SY.seen={};ls.set('journalId','');ls.set('syncSeen',{});SY.state='off';syncUI()}
+const inviteUrl=()=>location.origin+location.pathname+'#join='+SY.jid;
+function syncUI(){const box=$('#syncBox');if(!box)return;const join=pendingJoin&&pendingJoin!==SY.jid;
+  const st={off:'Off. Trips are on this phone only.',nocfg:'Shared journal is not set up on this site yet.',connecting:'Connecting…',cached:'Offline. Changes are saved on this phone and will sync when you are back online.',on:'On. Everything syncs to everyone in this journal.',error:'Could not sync'+(SY.err?` (${esc(SY.err)})`:'')+'. Changes are kept on this phone and will sync later.'}[SY.state];
+  box.innerHTML=(join?`<div class="status" style="background:var(--acc);color:#fff"><strong>You've been invited to a shared Fishing Journal.</strong> Join to see everyone's trips and the leaderboard. Your own trips on this phone are added to it.</div><div class="row" style="margin-top:8px"><button type="button" class="sm" data-sy="join" style="background:var(--sea);color:#fff">Join shared journal</button><button type="button" class="sm" data-sy="nojoin">Not now</button></div>`:'')+
+  `<p class="note" style="margin-top:${join?10:0}px"><strong>Status:</strong> ${st}${SY.last&&SY.state==='on'?'':''}</p>`+
+  (SY.jid?`<div class="row"><button type="button" class="sm" data-sy="invite">Invite someone</button><button type="button" class="sm" data-sy="leave">Leave on this phone</button></div><p class="note" id="syInv"></p>`:
+   FB?`<div class="row"><button type="button" class="sm" data-sy="create">Start a shared journal</button></div><p class="note">Starts a journal with everything on this phone, then gives you a link to send to the others.</p>`:'')}
+let pendingJoin=(location.hash.match(/join=([A-Za-z0-9]{20,})/)||[])[1]||'';
+if(pendingJoin&&pendingJoin===SY.jid)pendingJoin='';
+$('#syncBox')?.addEventListener('click',async e=>{const a=e.target.dataset.sy;if(!a)return;
+  if(a==='create'){const r=crypto.getRandomValues(new Uint8Array(18));SY.jid=[...r].map(b=>'abcdefghijkmnopqrstuvwxyz23456789'[b%33]).join('')+'fj';ls.set('journalId',SY.jid);SY.seen={};syncStart();return}
+  if(a==='join'){SY.unsub?.();SY.jid=pendingJoin;pendingJoin='';ls.set('journalId',SY.jid);SY.seen={};ls.set('syncSeen',{});history.replaceState(null,'',location.pathname);syncStart();return}
+  if(a==='nojoin'){pendingJoin='';history.replaceState(null,'',location.pathname);syncUI();return}
+  if(a==='invite'){const u=inviteUrl();try{if(navigator.share){await navigator.share({title:'Fishing Journal',text:'Join our shared Fishing Journal',url:u});return}}catch(err){if(err.name==='AbortError')return}
+    try{await navigator.clipboard.writeText(u);$('#syInv').textContent='Link copied. Paste it in a text to the others: '+u}catch{$('#syInv').textContent='Send this link to the others: '+u}return}
+  if(a==='leave'){if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to leave';return}syncStop()}});
+addEventListener('online',()=>{if(SY.jid&&SY.state==='error')syncStart()});
+
 /* ---------- wiring ---------- */
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));scrollTo(0,0);if(b.dataset.v==='log'){if(map)map.invalidateSize();drawDay();drawNow()}if(b.dataset.v==='board'){bfRender();lbRender()}lastTab=b.dataset.v;$('#lbMsg').hidden=true});
 $('#form').addEventListener('submit',e=>{e.preventDefault();save()});
@@ -501,9 +563,9 @@ $('#refresh').onclick=refreshNow;
 const ro=new ResizeObserver(()=>{drawNow();drawDay()});ro.observe($('#tideSvg'));
 addEventListener('online',retryPending);
 ports().then(ps=>{$('#tideFiles').textContent=ps.length?'Tide tables loaded: '+ps.filter(p=>Object.keys(p.files||{}).length).map(p=>p.name+' '+Object.keys(p.files).join(', ')).join('; ')+'.':'No LINZ tide tables found; using the Open-Meteo model.'});
-window.TideLog={conditions,solunar,parseLinz,tideAt,tideExtremes,extremes,nzToUtc,putLocal,all,render,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()},photoPut,setBigFish:(f,n)=>{bigFish=f;fishers=n;saveBig();ls.set('fishers',n);bfRender();lbRender();crewRender()},setBoats:(b,c)=>{boats=b;saveBoats();boat=b[0]?.name||'';crew=c;crewRender()}};
-initMap();renderSpotSel();bfRender();bfLenShow();lbRender();photoLoad().then(()=>{bfRender();lbRender();crewRender()});renderFish();crewRender();setRange('method',ls.get('lastMethod')??2);snapShow();setDate(localDay(Date.now()));
-{const tb=document.querySelector(`.tab[data-v="${location.hash.slice(1)}"]`);if(tb)tb.click()}
+window.TideLog={SY,syncStart,conditions,solunar,parseLinz,tideAt,tideExtremes,extremes,nzToUtc,putLocal,all,render,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()},photoPut,setBigFish:(f,n)=>{bigFish=f;fishers=n;saveBig();ls.set('fishers',n);bfRender();lbRender();crewRender()},setBoats:(b,c)=>{boats=b;saveBoats();boat=b[0]?.name||'';crew=c;crewRender()}};
+initMap();renderSpotSel();bfRender();bfLenShow();lbRender();photoLoad().then(()=>{bfRender();lbRender();crewRender();syncStart()});renderFish();crewRender();setRange('method',ls.get('lastMethod')??2);snapShow();setDate(localDay(Date.now()));
+{const tb=document.querySelector(`.tab[data-v="${pendingJoin?'trends':location.hash.slice(1)}"]`);if(tb)tb.click();if(pendingJoin)setTimeout(()=>$('#syncBox').scrollIntoView({block:'center'}),300)}syncUI();
 $('#where').textContent=pinLabel();
 if(pin.src==='gps')locate().then(g=>{if(g)setPin({lat:g.lat,lon:g.lon,src:'gps'},true);else refreshNow()});else refreshNow();
 render();setTimeout(retryPending,3000);

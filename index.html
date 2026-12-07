@@ -174,8 +174,12 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div id="trends"></div>
   </div>
   <div class="card"><h2>My spots</h2><ul class="spots" id="spotList"></ul></div>
+  <div class="card"><h2>Shared journal</h2>
+    <p class="note" style="margin-top:0">Share one journal with the others on any phone (Android or iPhone). Trips still save on this phone first, so it works with no signal and syncs later.</p>
+    <div id="syncBox"></div>
+  </div>
   <div class="card"><h2>Backup</h2>
-    <p class="note">Trips are stored on this phone only. Export a backup now and then.</p>
+    <p class="note">Everything is stored on this phone (and in the shared journal if you've joined one). Export a backup now and then anyway.</p>
     <div class="row"><button class="sm" id="expJson">Export backup</button><button class="sm" id="expCsv">Export spreadsheet (CSV)</button><label class="sm" style="margin:0"><span class="chip">Import backup</span><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
     <p class="note" id="bkMsg"></p>
     <h3>Where the numbers come from</h3>
@@ -231,6 +235,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
