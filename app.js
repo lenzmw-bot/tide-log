@@ -229,10 +229,8 @@ async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box
   const rows=spots.map(sp=>{const ts=trips.filter(c=>c.spot===sp.name).map(c=>({c,...similarity(ahead,c.cond)}));
     const W=ts.reduce((a,x)=>a+x.w,0),score=(ts.reduce((a,x)=>a+x.w*rate(x.c),0)+k*mean)/(W+k);
     const best=ts.sort((p,q)=>q.w-p.w)[0];return{sp,score,n:ts.filter(x=>x.w>=0.25).length,all:ts.length,best}}).filter(r=>r.all).sort((p,q)=>q.score-p.score).slice(0,3);
-  box.innerHTML=rows.map((r,i)=>`<div class="sug${i?'':' top'}"><div><strong>${esc(r.sp.name)}</strong><div>About ${r.score.toFixed(1)} fish per person per hour</div>
-    <div class="note">${r.n?`${r.n} of ${r.all} trips here were in similar conditions${r.best?.why.length?' ('+esc(r.best.why.slice(0,3).join(', '))+')':''}.`:`${r.all} trip${r.all>1?'s':''} here, none in conditions like these yet.`}</div></div>
-    <button type="button" class="sm" data-use="${esc(r.sp.id)}">${pin.spotId===r.sp.id&&pin.src==='spot'?'Selected':'Fish here'}</button></div>`).join('')+
-    '<p class="note">Ranked on your logged trips, matched on tide, pressure trend, wind, solunar period, light and moon for the next 3 hours. Or choose any spot under Where, below.</p>'}
+  box.innerHTML='<div class="bars">'+rows.map((r,i)=>`<div class="sug${i?'':' top'}"><div><strong>${esc(r.sp.name)}</strong> <span class="note">about ${r.score.toFixed(1)} fish per person per hour</span>
+    <div class="note">${r.n?`${r.n} of ${r.all} trips here were in similar conditions${r.best?.why.length?' ('+esc(r.best.why.slice(0,3).join(', '))+')':''}.`:`${r.all} trip${r.all>1?'s':''} here, none in conditions like these yet.`}</div></div></div>`).join('')+'</div><p class="note">From your logged trips, matched on tide, pressure trend, wind, solunar period, light and moon over the next 3 hours.</p>'}
 $('#suggest')?.addEventListener('click',e=>{const id=e.target.dataset.use;if(!id)return;const s=spotById(id);if(s){setPin({lat:s.lat,lon:s.lon,src:'spot',spotId:s.id},true);suggest()}});
 function drawNow(){if(!nowCond)return;const t=nowCond.t;tideChart($('#tideSvg'),nowCond.td?.ex,t-12*H,t+12*H,{now:t,sol:nowCond.sol.events});sparkChart($('#presSvg'),nowCond.w?.pres.series)}
 
