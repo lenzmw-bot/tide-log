@@ -44,9 +44,9 @@ h3{font-size:18px;margin:16px 0 6px}
 .dual input::-webkit-slider-runnable-track{background:none}.dual input::-moz-range-track{background:none}
 .dual::before{content:"";position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--line)}
 .dual i{position:absolute;top:18px;height:8px;border-radius:4px;background:var(--acc);opacity:.5}
-.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:0}.ticks span{width:30px;text-align:center}
-.fish{display:grid;grid-template-columns:6.5em minmax(0,1fr) 2.6em;gap:10px;align-items:center;min-height:48px}
-.fish b{font:700 26px "Barlow Condensed";text-align:right}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:0}.ticks span{width:30px;text-align:center;white-space:nowrap}.fish .ticks span{width:auto}.fish .ticks{margin-top:-6px}
+.fish{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3.6em;gap:10px;align-items:center;min-height:48px}
+.fish b{font:700 26px "Barlow Condensed";text-align:right;white-space:nowrap}
 .fish input[type=range]{padding:0;border:0;background:none;accent-color:var(--sea2);min-height:44px}
 .win .big{font-size:30px}
 
@@ -115,6 +115,8 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div class="ticks"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>12am</span></div>
     <p class="note">Drag the two orange handles to when you started and finished. Dark bars under the tide are solunar major periods, light bars are minor periods.</p>
 
+    <div class="fish"><span>Fishermen</span><input type="range" id="anglers" min="1" max="6" step="1" value="2" aria-label="Number of fishermen"><b id="anglersN">2</b></div>
+    <div class="fish"><span>Method</span><div><input type="range" id="method" min="0" max="2" step="1" value="2" aria-label="Method: soft baits, jigs or bait" style="width:100%"><div class="ticks"><span>Soft baits</span><span>Jigs</span><span>Bait</span></div></div><b id="methodN" style="font-size:18px">Bait</b></div>
     <label>Fish caught</label>
     <div id="fishRows"></div>
     <div class="row" style="margin-top:6px"><select id="addSp" aria-label="Add a species"></select></div>
