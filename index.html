@@ -35,6 +35,7 @@ h3{font-size:18px;margin:16px 0 6px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .fig{position:relative;height:130px;margin:6px -4px 4px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
 .spark{height:54px}
+.sugbox{margin-top:10px;border-top:1px solid var(--line)}.sugbox summary{justify-content:space-between;gap:8px;font:700 20px "Barlow Condensed";list-style:none}.sugbox summary::-webkit-details-marker{display:none}.sugbox summary::after{content:"▾";font-size:18px;color:var(--mute)}.sugbox[open] summary::after{content:"▴"}.sugbox summary span:first-child{flex:1}#sugTop{font:600 15px Barlow}
 .sug{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.sug:first-child{border-top:0}.sug.top strong{color:var(--acc)}.sug{padding:6px 0}.sug button{flex:none}
 .grid>div{margin-bottom:10px}
 .fig.day{height:120px;margin:6px 15px 0}
@@ -104,8 +105,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     </div>
     <div class="fig spark"><svg id="presSvg" aria-label="Pressure over the last 48 hours"></svg></div>
     <div class="status" id="nSol">Working out solunar times…</div>
-    <h3>Spots that fished best in conditions like these</h3>
-    <div id="suggest"><p class="note">Working it out…</p></div>
+    <details class="sugbox"><summary><span>Spot suggestion</span><span id="sugTop" class="note"></span></summary>
+    <p class="lab" style="margin:4px 0 0">Spots that fished best in conditions like these</p>
+    <div id="suggest"><p class="note">Working it out…</p></div></details>
   </div>
 
   <form class="card" id="form" autocomplete="off">

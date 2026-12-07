@@ -223,12 +223,13 @@ function similarity(a,b){const why=[];let s=0;
 let lastAhead=null;
 async function suggest(ahead){if(ahead)lastAhead=ahead;ahead=lastAhead;const box=$('#suggest');if(!ahead||!box)return;
   const trips=(await all()).filter(c=>c.cond&&c.spot&&spots.some(s=>s.name===c.spot));
-  if(trips.length<3||!spots.length){box.innerHTML='<p class="note">Once you have logged a few trips at your saved spots, this suggests the spot that fished best in conditions like right now.</p>';return}
+  if(trips.length<3||!spots.length){$('#sugTop').textContent='Needs a few trips';box.innerHTML='<p class="note">Once you have logged a few trips at your saved spots, this suggests the spot that fished best in conditions like right now.</p>';return}
   const rate=c=>total(c)/((c.t1-c.t0)/H*(c.anglers||1));
   const mean=trips.reduce((a,c)=>a+rate(c),0)/trips.length,k=0.6;
   const rows=spots.map(sp=>{const ts=trips.filter(c=>c.spot===sp.name).map(c=>({c,...similarity(ahead,c.cond)}));
     const W=ts.reduce((a,x)=>a+x.w,0),score=(ts.reduce((a,x)=>a+x.w*rate(x.c),0)+k*mean)/(W+k);
     const best=ts.sort((p,q)=>q.w-p.w)[0];return{sp,score,n:ts.filter(x=>x.w>=0.25).length,all:ts.length,best}}).filter(r=>r.all).sort((p,q)=>q.score-p.score).slice(0,3);
+  $('#sugTop').textContent=rows[0]?rows[0].sp.name:'';
   box.innerHTML='<div class="bars">'+rows.map((r,i)=>`<div class="sug${i?'':' top'}"><div><strong>${esc(r.sp.name)}</strong> <span class="note">about ${r.score.toFixed(1)} fish per person per hour</span>
     <div class="note">${r.n?`${r.n} of ${r.all} trips here were in similar conditions${r.best?.why.length?' ('+esc(r.best.why.slice(0,3).join(', '))+')':''}.`:`${r.all} trip${r.all>1?'s':''} here, none in conditions like these yet.`}</div></div></div>`).join('')+'</div><p class="note">From your logged trips, matched on tide, pressure trend, wind, solunar period, light and moon over the next 3 hours.</p>'}
 $('#suggest')?.addEventListener('click',e=>{const id=e.target.dataset.use;if(!id)return;const s=spotById(id);if(s){setPin({lat:s.lat,lon:s.lon,src:'spot',spotId:s.id},true);suggest()}});
