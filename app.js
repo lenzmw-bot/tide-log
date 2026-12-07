@@ -83,8 +83,8 @@ async function tideExtremes(t0,t1,lat,lon){
 const cosH=(p,n,t)=>p.h+(n.h-p.h)*(1-Math.cos(Math.PI*(t-p.t)/(n.t-p.t)))/2;
 function tideAt(ex,t){const prev=[...ex].reverse().find(e=>e.t<=t),next=ex.find(e=>e.t>t);if(!prev||!next)return null;
   const f=(t-prev.t)/(next.t-prev.t),rising=next.k==='High';
-  const stage=f<1/6?prev.k:f>5/6?next.k:(rising?(f<.5?'Early rising':'Late rising'):(f<.5?'Early falling':'Late falling'));
-  return{t,h:+cosH(prev,next,t).toFixed(2),state:rising?'Rising':'Falling',stage,prev,next,range:+Math.abs(next.h-prev.h).toFixed(2)}}
+  const stage=f<1/6?prev.k:f>5/6?next.k:(rising?(f<.5?'Early incoming':'Late incoming'):(f<.5?'Early outgoing':'Late outgoing'));
+  return{t,h:+cosH(prev,next,t).toFixed(2),state:rising?'Incoming':'Outgoing',stage,prev,next,range:+Math.abs(next.h-prev.h).toFixed(2)}}
 function tideCurve(ex,a,b){const c=[];for(let x=a;x<=b;x+=15*MIN){const p=[...ex].reverse().find(e=>e.t<=x),n=ex.find(e=>e.t>x);if(p&&n)c.push([x,+cosH(p,n,x).toFixed(2)])}return c}
 
 /* ---------- weather: 48 h pressure trend to the start of the trip, wind over the trip ---------- */
@@ -333,8 +333,8 @@ const WIND=['Under 5 km/h','5–10 km/h','10–15 km/h','15–20 km/h','20–30 
 const windB=w=>WIND[w<5?0:w<10?1:w<15?2:w<20?3:w<30?4:5];
 const DIMS=[
  ['Method',c=>c.method||null,METHODS],
- ['Tide during the trip',c=>c.cond?.tide?.movement,['Rising','Falling','Turned during trip']],
- ['Tide at the middle of the trip',c=>c.cond?.tide?.stage,['Low','Early rising','Late rising','High','Early falling','Late falling']],
+ ['Tide during the trip',c=>c.cond?.tide?.movement,['Incoming','Outgoing','Turned during trip']],
+ ['Tide at the middle of the trip',c=>c.cond?.tide?.stage,['Low','Early incoming','Late incoming','High','Early outgoing','Late outgoing']],
  ['Light',lightBand,LIGHT],
  ['Fished through sunset',c=>c.cond?throughSunset(c):null,['Yes','No']],
  ['Pressure over the 24 h before',p24,['Falling','Steady','Rising']],
