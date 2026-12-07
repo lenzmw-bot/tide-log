@@ -12,7 +12,8 @@ const SYNC_KEYS=['spots','boats','fishers','bigFish'];
 
 /* ---------- storage ---------- */
 let dbp=null;
-function idb(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('tidelog',3);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('trips'))r.result.createObjectStore('trips',{keyPath:'id'});if(!r.result.objectStoreNames.contains('photos'))r.result.createObjectStore('photos',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+function idb(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('tidelog',3);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('trips'))r.result.createObjectStore('trips',{keyPath:'id'});if(!r.result.objectStoreNames.contains('photos'))r.result.createObjectStore('photos',{keyPath:'id'})};r.onblocked=()=>dbBlocked(true);r.onsuccess=()=>{dbBlocked(false);const d=r.result;d.onversionchange=()=>{d.close();dbBlocked('reload')};res(d)};r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+function dbBlocked(on){let b=document.getElementById('dbWarn');if(!on){b?.remove();return}if(!b){b=document.createElement('div');b.id='dbWarn';b.style.cssText='position:sticky;top:0;z-index:50;background:#ff6b4a;color:#fff;padding:12px 16px;font:600 16px/1.4 Barlow,sans-serif';document.body.prepend(b)}b.innerHTML=on==='reload'?'The app was updated in another tab. <a href="" style="color:#fff">Reload this page</a> to keep saving.':'The app is open in another tab or window with an older version, which is stopping it saving. Close the other Fishing Journal tabs, then <a href="" style="color:#fff">reload this page</a>.'}
 const mem=new Map();
 /* photos: data URLs keyed 'a:<angler>' (profile) or 'f:<fish id>' (fish on the board); kept in memory too */
 const PH=new Map();
@@ -314,7 +315,7 @@ async function save(){
   const c={id:editing||'t'+t0.toString(36)+Math.random().toString(36).slice(2,6),date:$('#date').value,t0,t1,lat:+pin.lat.toFixed(5),lon:+pin.lon.toFixed(5),spot:sp?.name||'',counts,snapSize:counts.Snapper?snapVals():null,anglers:Math.max(1,crew.length),crew:[...crew],boat,method:METHODS[+$('#method').value],notes:$('#notes').value.trim(),status:'pending'};
   ls.set('lastCrew',crew);ls.set('lastBoat',boat);{const b=boats.find(x=>x.name===boat);if(b&&crew.length){b.crew=[...crew];saveBoats()}}crewRender();ls.set('lastMethod',+$('#method').value);
   ls.set('lastDur',Math.round((t1-t0)/Q));
-  msg.textContent='Saved. Adding tide, moon and pressure…';await putLocal(c);await fill(c);
+  msg.textContent='Saving…';await putLocal(c);msg.textContent='Saved. Adding tide, moon and pressure…';await fill(c);
   msg.textContent=c.status==='ok'?`Saved ${fD(t0)}: ${countTxt(c).toLowerCase()} in ${fDur(t1-t0)}. ${c.cond.tide.movement==='Turned during trip'?'Tide turned':c.cond.tide.state+' tide'}, ${c.cond.sol.phaseName.toLowerCase()}, pressure ${c.cond.pres.trend.toLowerCase()}.`:'Saved. Some conditions could not be fetched (no signal?). They will be added next time the app is online.';
   editing=null;suggest();$('#form .pri').textContent='Save trip';$('#notes').value='';document.querySelectorAll('#fishRows .fish input[data-sp]').forEach(i=>{i.value=0;i.nextElementSibling.textContent=0});snapShow();render()}
 async function fill(c){try{c.cond=await conditions(c.t0,c.t1,c.lat,c.lon);c.status=c.cond.errors.length?'partial':'ok'}catch{c.status='pending'}await putLocal(c)}
