@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d4552">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tide Log">
+<title>Tide Log</title>
+<meta name="claude:search" content="A phone fishing diary. Drop a pin or pick a saved spot, log a catch, and the app saves the time, tide state, moon phase and solunar period, and the 48 hour barometric pressure trend. A trends view shows which tides, moons and pressure trends your catches came on. Like a waterproof logbook crossed with a tide card.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: practical, salty, quick to use with wet hands.
+   IDEA: a waterproof tide card / logbook clipped to the rod bucket.
+   PICTURE: today's tide curve with a "now" marker, moon and pressure strip beside it; the chart of the harbour with your pin.
+   COLOUR and TYPE: deep harbour teal field, white card, coral accent; Barlow Condensed for labels, Barlow body.
+   LAYOUT: one column, conditions card on top, form below, bottom tab bar. */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f2,#0b1a1e);--card:light-dark(#fff,#13272c);--ink:light-dark(#10211f,#e7f0ee);--mute:light-dark(#5a6d6b,#93a9a6);--line:light-dark(#d7e2e0,#24393e);--sea:#0d4552;--sea2:light-dark(#1b7b88,#3fb0bd);--acc:#ff6b4a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3,.lab,.tab,button{font-family:"Barlow Condensed",Barlow,sans-serif}
+header{background:var(--sea);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 64px}
+header h1{margin:0;font-size:32px;line-height:1.05;letter-spacing:.5px}
+header p{margin:2px 0 0;opacity:.85;font-size:14px}
+main{max-width:720px;margin:-52px auto 0;padding:0 12px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 1px 0 var(--line),0 8px 24px -16px #0006}
+h2{font-size:24px;margin:0 0 8px;line-height:1.1}
+h3{font-size:18px;margin:16px 0 6px}
+.lab{font-size:15px;color:var(--mute);font-weight:600}
+.big{font:700 28px/1.05 "Barlow Condensed",sans-serif}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fig{position:relative;height:130px;margin:6px -4px 4px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.spark{height:54px}
+#map{height:260px;border-radius:12px;margin-top:8px;z-index:0;background:var(--bg)}
+label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px Barlow,sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
+textarea{min-height:70px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--sea2);outline-offset:2px}
+button{font-size:18px;font-weight:700;border:0;border-radius:12px;padding:12px 16px;min-height:46px;background:var(--line);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);color:#fff;width:100%;font-size:22px;min-height:56px;margin-top:16px}
+button.sm{font-size:16px;min-height:44px;padding:8px 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>select,.row>input{flex:1 1 180px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.chip.hot{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin:6px 0}
+.status{font-size:14px;padding:8px 10px;border-radius:10px;background:var(--bg);margin-top:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tab{flex:1;background:none;border-radius:0;font-size:18px;color:var(--mute);min-height:60px}
+.tab[aria-selected=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+.view{display:none}.view.on{display:block}
+.catch{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.catch:first-child{border-top:0}
+.thumb{width:64px;height:64px;border-radius:10px;background:var(--bg) center/cover;display:grid;place-items:center;color:var(--mute);font:700 22px "Barlow Condensed"}
+.detail{grid-column:1/-1;display:none}.catch.open .detail{display:block}
+.detail img{width:100%;border-radius:10px;margin:6px 0}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:18px;border-radius:5px;background:var(--sea2)}
+.bar .n{text-align:right;white-space:nowrap;color:var(--mute)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{font-size:16px;min-height:42px;padding:6px 12px}.seg button[aria-pressed=true]{background:var(--sea);color:#fff}
+.spots li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
+.spots{list-style:none;padding:0;margin:0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+@media(max-width:420px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{grid-template-columns:7em minmax(0,1fr) 4.8em}}
+@media(prefers-reduced-motion:no-preference){.now{animation:pulse 2s ease-in-out infinite}@keyframes pulse{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+<header><h1>Tide Log</h1><p id="where">Finding your spot…</p></header>
+<main>
+
+<section class="view on" id="v-log">
+  <div class="card" id="now">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Conditions at the pin</h2><button class="sm" id="refresh">Refresh</button></div>
+    <div class="fig"><svg id="tideSvg" aria-label="Tide height today"></svg></div>
+    <div class="grid3">
+      <div><div class="lab">Tide</div><div class="big" id="nTide">…</div><div class="note" id="nTide2"></div></div>
+      <div><div class="lab">Moon</div><div class="big" id="nMoon">…</div><div class="note" id="nMoon2"></div></div>
+      <div><div class="lab">Pressure 48 h</div><div class="big" id="nPres">…</div><div class="note" id="nPres2"></div></div>
+    </div>
+    <div class="fig spark"><svg id="presSvg" aria-label="Pressure over the last 48 hours"></svg></div>
+    <div class="status" id="nSol">Working out solunar times…</div>
+  </div>
+
+  <form class="card" id="form" autocomplete="off">
+    <h2>Log a catch</h2>
+    <label for="spotSel">Where</label>
+    <select id="spotSel"></select>
+    <div id="map" role="application" aria-label="Map: tap to drop the pin where you fished"></div>
+    <p class="note" id="pinMsg">Tap the map to drop the pin where you fished.</p>
+    <div class="row" id="saveRow"><input id="spotName" placeholder="Name this spot, e.g. Snake Bank"><button type="button" class="sm" id="saveSpot">Save spot</button></div>
+
+    <label for="species">Species</label>
+    <input id="species" list="speciesList" placeholder="Snapper">
+    <datalist id="speciesList"></datalist>
+    <div class="grid">
+      <div><label for="len">Length (cm)</label><input id="len" type="number" inputmode="decimal" step="0.5" min="0"></div>
+      <div><label for="fate">Kept or released</label><select id="fate"><option>Kept</option><option>Released</option></select></div>
+    </div>
+    <label for="notes">Notes</label>
+    <textarea id="notes" placeholder="Water clarity, berley, what worked…"></textarea>
+    <label for="photo">Photo (optional)</label>
+    <input id="photo" type="file" accept="image/*">
+    <details style="margin-top:10px"><summary class="lab">More details: weight, bait, caught earlier</summary>
+      <div class="grid">
+        <div><label for="wt">Weight (kg)</label><input id="wt" type="number" inputmode="decimal" step="0.05" min="0"></div>
+        <div><label for="bait">Bait or lure</label><input id="bait" list="baitList" placeholder="Pilchard"><datalist id="baitList"></datalist></div>
+      </div>
+      <label for="when">Date and time (leave blank for now)</label><input id="when" type="datetime-local">
+    </details>
+    <button class="pri" type="submit">Save catch</button>
+    <button type="button" class="sm" id="blank" style="margin-top:8px;width:100%">Log a trip with no catch</button>
+    <div class="status" id="saveMsg" hidden></div>
+  </form>
+</section>
+
+<section class="view" id="v-list">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Catches</h2><span class="note" id="count"></span></div>
+    <input id="search" placeholder="Search species, spot, bait" style="margin-top:10px">
+    <div id="list"></div>
+  </div>
+</section>
+
+<section class="view" id="v-trends">
+  <div class="card"><h2>Trends</h2>
+    <div class="grid"><div><label for="fSp">Species</label><select id="fSp"></select></div><div><label for="fSpot">Spot</label><select id="fSpot"></select></div></div>
+    <div id="trends"></div>
+  </div>
+  <div class="card"><h2>My spots</h2><ul class="spots" id="spotList"></ul></div>
+  <div class="card"><h2>Backup</h2>
+    <p class="note">Catches are stored on this phone only. Export a backup now and then.</p>
+    <div class="row"><button class="sm" id="expJson">Export backup</button><button class="sm" id="expCsv">Export spreadsheet (CSV)</button><label class="sm" style="margin:0"><span class="chip">Import backup</span><input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+    <p class="note" id="bkMsg"></p>
+    <h3>Where the numbers come from</h3>
+    <p class="note">Tides: LINZ official predictions, Marsden Point by default (other Northland standard ports only when the pin is far from Marsden Point). Between high and low the height is estimated with a smooth curve. Where no LINZ table is loaded, the Open-Meteo marine model is used instead and marked as a model. Pressure, wind and air temperature: Open-Meteo. Moon, solunar and sun times: calculated on the phone. Solunar majors are moon overhead or underfoot ±1 h; minors are moonrise or moonset ±30 min. Tide data © LINZ, CC-BY 4.0. Weather data © Open-Meteo, CC-BY 4.0. Map © OpenStreetMap contributors.</p>
+    <p class="note" id="tideFiles"></p>
+  </div>
+</section>
+</main>
+
+<nav role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-v="log">Log</button>
+  <button class="tab" role="tab" aria-selected="false" data-v="list">Catches</button>
+  <button class="tab" role="tab" aria-selected="false" data-v="trends">Trends</button>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

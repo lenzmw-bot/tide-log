@@ -1,0 +1,7 @@
+[
+  {"name": "Marsden Point", "slug": "marsden-point", "lat": -35.8333, "lon": 174.5000, "default": true},
+  {"name": "Opua", "slug": "opua", "lat": -35.3133, "lon": 174.1222},
+  {"name": "Whangaroa", "slug": "whangaroa", "lat": -35.0440, "lon": 173.7440},
+  {"name": "Dargaville", "slug": "dargaville", "lat": -35.9450, "lon": 173.8700},
+  {"name": "Auckland", "slug": "auckland", "lat": -36.8433, "lon": 174.7667}
+]
