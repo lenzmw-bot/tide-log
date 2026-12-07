@@ -103,7 +103,7 @@ async function conditions(t,lat,lon){
 
 /* ---------- formatting ---------- */
 const fT=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-const fD=t=>new Date(t).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short',year:'2-digit'});
+const fD=t=>new Date(t).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short',...(new Date(t).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});
 const dur=ms=>{const m=Math.round(Math.abs(ms)/MIN);return(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'};
 const sgn=v=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1);
 const compass=d=>["N","NE","E","SE","S","SW","W","NW"][Math.round(d/45)%8];
@@ -266,8 +266,9 @@ const redraw=()=>{if(nowCond){tideChart($('#tideSvg'),nowCond.tide?.curve,nowCon
 const ro=new ResizeObserver(redraw);ro.observe($('#tideSvg'));
 addEventListener('online',retryPending);
 ports().then(ps=>{$('#tideFiles').textContent=ps.length?'Tide tables loaded: '+ps.map(p=>p.name+' '+Object.keys(p.files||{}).join(', ')).join('; ')+'.':'No LINZ tide tables found; using the Open-Meteo model.'});
-window.TideLog={solunar,parseLinz,tideAt,extremes,nzToUtc,putLocal,all,render,hooks,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()},getSpots:()=>spots};
+window.TideLog={conditions,solunar,parseLinz,tideAt,extremes,nzToUtc,putLocal,all,render,hooks,setSpots:s=>{spots=s;ls.set('spots',s);renderSpotSel()},getSpots:()=>spots};
 initMap();renderSpotSel();
+{const tb=document.querySelector(`.tab[data-v="${location.hash.slice(1)}"]`);if(tb)tb.click()}
 $('#where').textContent=pinLabel();
 if(pin.src==='gps')locate().then(g=>{if(g)setPin({lat:g.lat,lon:g.lon,src:'gps'},true);else refreshNow()});else refreshNow();
 render();setTimeout(retryPending,3000);
